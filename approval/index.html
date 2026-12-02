@@ -677,7 +677,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.02 (v72)';
+const APP_VER='2026.12.02 (v73)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -2435,13 +2435,15 @@ function viewAdmin(v){if(!S.isAdmin){v.append(h('section',{class:'panel'},h('p',
   ({staff:adminStaff,lines:adminLines,away:adminAway,branch:adminBranch,seal:adminSeal,weekly:adminWeekly,agg:adminAgg,privacy:adminPrivacy}[sub])(v);}
 /* ---------- 관리 › 신청서 집계: 종류별·월별로 모아 지급 결의 기안을 만든다 ---------- */
 const AGG={
-  allow:{basis:'month',counts:d=>{const c={};for(const x of d.rows||[])if(x.kind&&(x.day||Number(x.amount)))c[x.kind]=(c[x.kind]||0)+1;return c;},sum:d=>{const c={};for(const x of d.rows||[])if(x.kind&&(x.day||Number(x.amount)))c[x.kind]=(c[x.kind]||0)+1;return [Object.entries(c).map(([k,n])=>`${k} ${n}회`).join(', '),sumBy(d.rows,x=>x.amount)];}},
+  allow:{basis:'month',days:d=>{const c={};for(const x of d.rows||[])if(x.kind&&(x.day||Number(x.amount)))(c[x.kind]=c[x.kind]||[]).push(x.day||'');return c;},sum:d=>[allowDayText(AGG.allow.days(d)),sumBy(d.rows,x=>x.amount)]},
   overtime:{basis:'month',hours:true,sum:d=>[`${(d.rows||[]).filter(x=>x.day).length}일 (${prevMonthPeriod(d.month)})`,Math.round(sumBy(d.rows,x=>hoursOf(x.from,x.to))*10)/10]},
   condol:{basis:'done',sum:d=>[`${d.ctype||''}${d.reason?' ('+d.reason+')':''}`,Number(d.amount)||0]},
   subsidy:{basis:'done',sum:d=>[`${String(d.stype||'').split(',')[0]} · ${d.content||''}${d.usePlace?' ('+d.usePlace+')':''}`,Number(d.amount)||0]},
   parttime:{basis:'month',sum:d=>[`${d.worker||''} ${ptDays(d)}일 (실수령 ${won(ptCalc(d).net)}원)`,ptCalc(d).pay]},
   expense:{basis:'done',sum:d=>{const r=(d.rows||[]).filter(x=>x.content||Number(x.amount));return [`${branchById(d.branch).name} · ${r.map(x=>(x.cat?x.cat+' ':'')+(x.content||'')).join(', ')}`,sumBy(r,x=>x.amount)];}},
   repair:{basis:'done',sum:d=>[(d.rows||[]).map(x=>x.name).filter(Boolean).join(', ')+(d.vendor?' / '+d.vendor:''),sumBy(d.rows,x=>x.cost)]}};
+// 종류별 횟수와 실근무 날짜: "가정간호 2회 (11/10, 11/24), 당직 1회 (11/15)"
+function allowDayText(m){return Object.entries(m).map(([k,ds])=>{const dd=[...ds].filter(Boolean).sort().map(x=>{const [,mo,da]=x.split('-');return `${+mo}/${+da}`;});return `${k} ${ds.length}회${dd.length?` (${dd.join(', ')})`:''}`;}).join(', ');}
 const aggName=k=>(KINDS[k]?.label||k).replace(/\s*(지급)?신청서$/,'');
 function msumIncluded(id){return Object.values(S.docs).find(g=>(g.kind==='gian'||g.kind==='etc')&&!g.deleted&&(g.msum||g.otsum)&&((g.msum||g.otsum).src||[]).includes(id)&&!['rejected','withdrawn'].includes(ev(g).status))||null;}
 function msumTable(m,ui){const hrs=!!m.hours,ai=4;const num=(v,i)=>i===ai?(hrs?String(v):won(v)):String(v??'');
@@ -2464,7 +2466,7 @@ function adminAgg(v){
   const rowOf=(d,i)=>{const [c,amt]=cfg.sum(d);return [i+1,nameK(d.author),R(d.author)?.team||'',c,amt,d.account||''];};
   // 지급 결의 목록은 개인별 한 줄: 같은 사람 신청서를 합쳐 내용(종류별 횟수)·금액을 더한다
   const personRows=ds=>{const g=new Map();for(const d of ds){const a=d.author;if(!g.has(a))g.set(a,[]);g.get(a).push(d);}
-    return [...g.entries()].map(([a,arr],i)=>{let c;if(cfg.counts){const m={};for(const d of arr)for(const [k,n] of Object.entries(cfg.counts(d)))m[k]=(m[k]||0)+n;c=Object.entries(m).map(([k,n])=>`${k} ${n}회`).join(', ');}
+    return [...g.entries()].map(([a,arr],i)=>{let c;if(cfg.days){const m={};for(const d of arr)for(const [k,ds] of Object.entries(cfg.days(d)))(m[k]=m[k]||[]).push(...ds);c=allowDayText(m);}
       else c=[...new Set(arr.map(d=>cfg.sum(d)[0]).filter(Boolean))].join(' / ');
       const amt=Math.round(arr.reduce((s,d)=>s+(Number(cfg.sum(d)[1])||0),0)*10)/10,acc=[...arr].reverse().map(d=>d.account).find(Boolean)||'';
       return [i+1,nameK(a),R(a)?.team||'',c,amt,acc];});};
