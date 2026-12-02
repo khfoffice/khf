@@ -174,14 +174,14 @@ tr:last-child td{border-bottom:0}
 .rp-sub{font-size:8.5pt;color:#333;margin-top:1mm}
 .signs{border-collapse:collapse;font-size:7.5pt}
 .signs th,.signs td,.signs tr:last-child td,.signs tr:last-child th{border:.3mm solid #777 !important;width:13mm;text-align:center;font-weight:500;color:#111;background:#fff}
-.signs th{height:4.5mm;background:#f2f2f2}.signs td{height:9mm}.signs th.sv{width:7mm;padding:0;line-height:1.7;writing-mode:horizontal-tb}
+.signs th{height:4.5mm;background:#f2f2f2}.signs td{height:9mm;font-size:7pt;line-height:1.2;padding:0 .5mm}.signs td small{display:block;font-size:6pt;color:#555}.signs td.no{color:#999}.signs td.rj{color:#b00}.signs th.sv{width:7mm;padding:0;line-height:1.7;writing-mode:horizontal-tb}
 table.rp{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.6pt;color:#111}
 .rp th,.rp td{border:.25mm solid #9a9a9a;padding:0 .8mm;height:4.7mm;line-height:1.15;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .rp thead th{background:#eef2e6;font-weight:600;height:6mm;white-space:normal;line-height:1.1;word-break:break-all}
 .rp td.ent{background:#fff9c4}
 .rp td.dates{text-align:left;font-size:7pt}
 .rp tr.grp td{border-top:.5mm solid #333}
-.rp tfoot td{background:#e8efd9;font-weight:700;border-top:.5mm solid #333}
+.rp tfoot td{background:#e8efd9;font-weight:700;border-top:.5mm solid #333;border-bottom:.25mm solid #9a9a9a}
 .rp-note{font-size:7.2pt;color:#333;margin-top:1.5mm;line-height:1.35}
 @media print{
   @page{size:A4 landscape;margin:0}
@@ -388,6 +388,13 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
         <tbody id="inboxRows"></tbody>
       </table></div>
       <div class="empty hidden" id="inboxEmpty">지금 결재할 신청이 없어요.</div>
+    </section>
+    <section class="panel hidden" id="rpInboxSec">
+      <h2>결재할 보고서</h2>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>보고서</th><th>올린 사람</th><th>올린 날</th><th>결재선</th><th></th></tr></thead>
+        <tbody id="rpInboxRows"></tbody>
+      </table></div>
     </section>
     <section class="panel">
       <div class="row between" style="margin-bottom:12px"><h2 style="margin:0">내가 처리한 결재</h2>
@@ -651,9 +658,11 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
             <select id="rpFy" style="width:auto"></select>
             <select id="rpMonth" style="width:auto"></select>
           </div>
-          <div class="row"><button class="btn ghost sm" id="rpPrint" type="button">인쇄 · PDF 저장</button><button class="btn sm" id="rpXlsx" type="button">엑셀 내려받기</button></div>
+          <div class="row"><button class="btn ghost sm" id="rpPrint" type="button">인쇄 · PDF 저장</button><button class="btn ghost sm" id="rpXlsx" type="button">엑셀 내려받기</button><button class="btn sm" id="rpEaBtn" type="button">결재 올리기</button></div>
         </div>
-        <p class="muted small" style="margin:10px 0 0">보고월까지 승인된 휴가를 직원별·월별로 모아 A4 가로 한 장에 맞춰요. 회계연도 마지막 달을 고르면 1년치 연간 결산이 돼요. 엑셀 파일은 인쇄하면 자동으로 A4 한 장에 맞춰져요.</p>
+        <p class="muted small" style="margin:10px 0 0">보고월까지 승인된 휴가를 직원별·월별로 모아 A4 가로 한 장에 맞춰요. 회계연도 마지막 달을 고르면 1년치 연간 결산이 돼요. 엑셀 파일은 인쇄하면 자동으로 A4 한 장에 맞춰져요. "결재 올리기"를 누르면 휴가 결재처럼 이 프로그램 안에서 팀장 › 국장 › 이사 › 이사장 순서로 결재가 진행되고, 결재란에 결재자 이름과 날짜가 채워져요. 결재를 올린 뒤에는 올린 시점의 자료가 그대로 보여요.</p>
+        <div class="notify hidden" id="rpNotify" style="margin-top:10px"></div>
+        <div id="rpEa" class="small" style="margin:10px 0 0"></div>
       </section>
       <div class="paper-wrap"><div class="paper" id="paper"></div></div>
     </div>
@@ -690,7 +699,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.02-4</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.03-2</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -2292,7 +2301,8 @@ function buildReport(kind,fy,mi){
       ...use.map((v,i)=>i<=mi?blankZero(dayN(v)):''),datesText(items),String(dayN(used)),String(dayN(ent-used)),ent?Math.round(used/ent*100)+'%':'']});
   });
   const head=['No','성명','소속','입사일',kind==='annual'?'연가일수':'부여일수',...months.map(m=>`${m.m}월`),`${M.m}월 사용일`,'사용 계','잔여','사용률'];
-  const foot=['','합계','','',String(dayN(tEnt)),...tot.map((v,i)=>i<=mi?String(dayN(v)):''),'',String(dayN(tUsed)),String(dayN(tEnt-tUsed)),tEnt?Math.round(tUsed/tEnt*100)+'%':''];
+  const d1=h=>String(Math.round(dayN(h)*10)/10);   // 합계는 소수점 첫째 자리까지
+  const foot=['','합계','','',d1(tEnt),...tot.map((v,i)=>i<=mi?d1(v):''),'',d1(tUsed),d1(tEnt-tUsed),tEnt?Math.round(tUsed/tEnt*100)+'%':''];
   const title=kind==='annual'?(isYear?`${fyLabel(fy)} 연간 연차휴가 사용현황`:'연차휴가 관리대장'):(isYear?`${fyLabel(fy)} 연간 대체휴가 사용현황`:'대체휴가 사용현황');
   const sub=`회계연도 ${fyLabel(fy)} (개시일 ${FSM()}월 1일) · ${M.y}년 ${M.m}월 ${isYear?'말 연간 결산':'보고'} · 기준일 ${cutoff.replaceAll('-','.')}`;
   const notes=[];
@@ -2315,14 +2325,18 @@ function renderReport(){
   sel.replaceChildren(...months.map((m,i)=>h('option',{value:i,selected:i===S.rpMi},`${m.y}년 ${m.m}월${i===11?' (연간 결산)':''}`)));
   const fs=$('rpFy'), cur=fyOf(TODAY); fs.replaceChildren(...[cur+1,cur,cur-1,cur-2].map(f=>h('option',{value:f,selected:f===fy},fyLabel(f))));
   $('rpKind').value=S.rpKind||'annual';
-  const R=S.report=buildReport(S.rpKind||'annual',fy,S.rpMi);
-  const paper=$('paper'); paper.replaceChildren();
-  const signs=h('table',{class:'signs'},h('tr',{},h('th',{rowspan:'2',class:'sv'},'결',h('br'),'재'),...['담당','팀장','국장','이사','이사장'].map(t=>h('th',{},t))),h('tr',{},...[0,1,2,3,4].map(()=>h('td',{}))));
-  paper.append(h('div',{class:'rp-top'},h('div',{},h('div',{class:'rp-title'},R.title),h('div',{class:'rp-sub'},R.sub)),signs));
+  const live=buildReport(S.rpKind||'annual',fy,S.rpMi), x=rpCurrent(rpKey(live)), xe=x&&rpEval(x);
+  const R=S.report=(x&&xe.status!=='rejected')?{...x.R,_x:x}:{...live,_x:x||null};
+  const paper=$('paper'); paper.replaceChildren(...paperParts(R,x));
+  renderRpEa(R,x);
+}
+function paperParts(R,x){
+  const out=[h('div',{class:'rp-top'},h('div',{},h('div',{class:'rp-title'},R.title),h('div',{class:'rp-sub'},R.sub)),signsEl(x))];
   const cg=h('colgroup',{},R.w.map(x=>h('col',{style:`width:${x}mm`})));
   const tb=h('tbody',{},R.rows.map(r=>h('tr',{class:r.grpStart?'grp':''},r.cells.map((c,i)=>h('td',{class:i===4?'ent':i===17?'dates':i===1||i===2?'nm':'',title:c},c)))));
-  paper.append(h('table',{class:'rp'},cg,h('thead',{},h('tr',{},R.head.map(c=>h('th',{},...(/^(연가|부여)일수$/.test(c)?[c.slice(0,2),h('br'),c.slice(2)]:[c]))))),tb,h('tfoot',{},h('tr',{},R.foot.map(c=>h('td',{},c))))));
-  paper.append(h('div',{class:'rp-note'},R.notes.map(n=>h('div',{},n))));
+  out.push(h('table',{class:'rp'},cg,h('thead',{},h('tr',{},R.head.map(c=>h('th',{},...(/^(연가|부여)일수$/.test(c)?[c.slice(0,2),h('br'),c.slice(2)]:[c]))))),tb,h('tfoot',{},h('tr',{},R.foot.map(c=>h('td',{},c))))));
+  out.push(h('div',{class:'rp-note'},R.notes.map(n=>h('div',{},n))));
+  return out;
 }
 async function reportXlsx(){
   const R=S.report; if(!R) return; const btn=$('rpXlsx'); btn.disabled=true;
@@ -2338,12 +2352,12 @@ async function reportXlsx(){
     R.rows.forEach((r,i)=>{const row=put(5+i,r.cells);if(r.grpStart)row.eachCell(c=>{c.border={...c.border,top:{style:'medium',color:{argb:'FF333333'}}};});});
     put(5+R.rows.length,R.foot,{bold:true,fill:'FFE8EFD9'});
     R.notes.forEach((t,i)=>{const r=6+R.rows.length+i;ws.mergeCells(r,1,r,n);Object.assign(ws.getCell(r,1),{value:t,font:{...font,size:8}});});
-    ws.mergeCells(3,n-4,3,n); Object.assign(ws.getCell(3,n-4),{value:'결재: 담당 /  팀장 /  국장 /  이사 /  이사장',font:{...font,size:8},alignment:{horizontal:'right'}});
+    { const sg=rpSignText(R._x); if(sg){ws.mergeCells(3,n-8,3,n);Object.assign(ws.getCell(3,n-8),{value:sg,font:{...font,size:8},alignment:{horizontal:'right'}});} }
     const buf=await wb.xlsx.writeBuffer();
     const dl=await claude.use('downloads');
     if(!dl){notice('이 화면에서는 파일 내려받기를 쓸 수 없어요.');return;}
     const name=`${R.kind==='annual'?'연차휴가':'대체휴가'}_${R.mi===11?'연간결산':'월별보고'}_${R.sheet}.xlsx`;
-    try{await dl.save({filename:name,data:new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});}catch(e){if(e?.code!=='declined')throw e;}
+    try{await dl.save({filename:name,data:new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});return name;}catch(e){if(e?.code!=='declined')throw e;}
   }catch(e){console.error(e);notice('엑셀 파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');}
   finally{btn.disabled=false;}
 }
@@ -2352,6 +2366,82 @@ $('rpMonth').addEventListener('change',e=>{S.rpMi=Number(e.target.value);render(
 $('rpFy').addEventListener('change',e=>{S.fy=Number(e.target.value);S.rpMi=null;render();});
 $('rpPrint').addEventListener('click',()=>{try{window.print();}catch(e){notice('인쇄 창을 열 수 없어요. 엑셀로 내려받아 인쇄해 주세요.');}});
 $('rpXlsx').addEventListener('click',reportXlsx);
+/* 월별보고 결재: 휴가 결재와 같은 방식. 올린 보고서(스냅숏)는 Leave_Overrides에 'rp…' 문서로,
+   결재자 승인·반려는 각자 Leave_Decisions에 남겨요. 결재선: 올린 사람(담당) › 팀장 › 국장 › 이사 › 이사장 (해당 직위가 없으면 건너뜀) */
+const RP_COLS=['담당','팀장','국장','이사','이사장'];
+const rpKey=R=>`${R.kind}|${R.fy}|${R.mi}`;
+const rpDocs=()=>Object.entries(S.approvals||{}).filter(([,o])=>o&&o.rp).map(([id,o])=>({...o,id}));
+const rpCurrent=key=>rpDocs().filter(o=>o.key===key).sort((a,b)=>b.at-a.at)[0]||null;
+const rpReq=x=>({id:x.id,uid:x.by,type:'report',unit:x.kind,start:String(x.fy),end:String(x.mi),hours:0,steps:x.steps||[]});
+const rpEval=x=>evaluate(rpReq(x),x.by);
+function rpSteps(u){const my=rank(posAt(u,TODAY)),out=[];for(let L=my+1;L<=4;L++){const st=STEPS.find(p=>STEP_LEVEL[p]===L&&approversFor(p,u).length);if(st)out.push(st);}return out;}
+const md=t=>{const d=new Date(t);return `${d.getMonth()+1}.${d.getDate()}`;};
+function rpCells(x){   // 결재란 칸별 {name,date,cls}
+  if(!x) return RP_COLS.map(()=>null);
+  const e=rpEval(x), cells=RP_COLS.map(()=>({no:true}));
+  cells[Math.min(4,rank(posAt(x.by,TODAY)))]={name:nameOf(x.by),date:md(x.at)};
+  (x.steps||[]).forEach((st,i)=>{const L=STEP_LEVEL[st];const d=e.done[i];cells[L]=d?{name:nameOf(d.by),date:d.v==='rejected'?'반려':md(d.at),rj:d.v==='rejected'}:{};});
+  for(let L=0;L<rank(posAt(x.by,TODAY));L++) cells[L]={no:true};
+  return cells;
+}
+function signsEl(x){
+  const c=rpCells(x);
+  return h('table',{class:'signs'},h('tr',{},h('th',{rowspan:'2',class:'sv'},'결',h('br'),'재'),...RP_COLS.map(t=>h('th',{},t))),
+    h('tr',{},...c.map(z=>!z?h('td',{}):z.no?h('td',{class:'no'},x?'/':''):h('td',{class:z.rj?'rj':''},z.name||'',z.date?h('small',{},z.date):null))));
+}
+function rpSignText(x){if(!x)return '';const c=rpCells(x);return '결재: '+RP_COLS.map((t,i)=>{const z=c[i];return `${t} ${!z||z.no?'-':(z.name?`${z.name}(${z.date})`:'')}`;}).join(' / ');}
+function rpLine(x){const e=rpEval(x);return (x.steps||[]).map((st,i)=>{const d=e.done[i];return stepLabel(st)+(d?(d.v==='rejected'?' ✕':' ✓'):'');}).join(' › ')||'바로 완료';}
+const RPST={pending:'결재 중',approved:'결재 완료',rejected:'반려'};
+function renderRpEa(R,x){
+  const box=$('rpEa'), btn=$('rpEaBtn'); if(!box) return;
+  if(!x){box.replaceChildren(h('span',{class:'muted'},'결재: 아직 올리지 않았어요.'));btn.textContent='결재 올리기';btn.disabled=false;return;}
+  const e=rpEval(x), rj=e.status==='rejected'?e.done.find(d=>d.v==='rejected'):null;
+  box.replaceChildren(h('b',{},`결재: ${RPST[e.status]}`),` · ${new Date(x.at).toLocaleDateString('ko-KR')} ${nameOf(x.by)} 올림 · ${rpLine(x)}`,
+    rj?.note?h('span',{style:'color:var(--bad)'},` · 반려 사유: ${rj.note}`):null,
+    e.status!=='rejected'?h('span',{class:'muted'},' · 올린 시점 자료로 보여요 '):null,
+    e.status==='pending'&&x.by===S.me?armBtn('rpw'+x.id,'결재 회수','회수할까요?',()=>rpWithdraw(x)):null);
+  btn.textContent=e.status==='rejected'?'다시 올리기':'새 자료로 다시 올리기';
+  btn.disabled=e.status==='pending';
+}
+async function rpWithdraw(x){try{await serial('approvals/'+x.id,()=>S.db.doc('approvals/'+x.id).delete());notice('결재를 회수했어요.');}catch(e){writeErr(e);}}
+$('rpEaBtn').addEventListener('click',async()=>{
+  const live=buildReport(S.rpKind||'annual',S.fy,S.rpMi), key=rpKey(live), old=rpCurrent(key);
+  if(old&&rpEval(old).status==='approved'&&!confirm('이미 결재가 끝난 보고서예요. 지금 자료로 새로 결재를 올릴까요?')) return;
+  const steps=rpSteps(S.me), id='rp'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const {_x,...R}=live;
+  const doc={rp:1,key,kind:live.kind,fy:live.fy,mi:live.mi,title:live.title,sheet:live.sheet,by:S.me,at:Date.now(),steps,R};
+  try{await serial('approvals/'+id,()=>S.db.doc('approvals/'+id).set(doc));}catch(e){writeErr(e);return;}
+  if(steps.length) showNotify('rpNotify',approversFor(steps[0],S.me),`[보고 결재 요청] ${live.title} ${live.sheet}`,`${nameOf(S.me)}님이 ${live.title}(${live.sheet})를 결재 올렸어요.\n휴가 관리 프로그램의 결재함에서 보고서를 열어 확인해 주세요.`);
+  notice(steps.length?`결재를 올렸어요. ${stepLabel(steps[0])} 결재를 기다려요.`:'결재선이 없어 바로 완료됐어요.');
+});
+/* 결재함: 내가 결재할 보고서 */
+function rpInbox(){if(!S.me)return [];return rpDocs().filter(x=>{if(x.by===S.me)return false;const e=rpEval(x);if(e.status!=='pending')return false;const st=e.steps[e.idx];return fits(posAt(S.me,TODAY),st)&&scopeOK(st,x.by,S.me);}).sort((a,b)=>a.at-b.at);}
+async function rpDecide(x,v,note){
+  const e=rpEval(x), st=e.steps[e.idx], rq=rpReq(x);
+  try{
+    await writeDoc('decisions/'+S.me,()=>S.decisions[S.me]||{d:{}},d=>{d.d=d.d||{};d.d[x.id]={step:stepKey(st),v,at:Date.now(),u:x.by,sig:sig(rq),...(note?{note}:{})};});
+    S.rpRejecting=null;
+    if(v==='approved'&&e.idx+1<e.steps.length) showNotify('decNotify',approversFor(e.steps[e.idx+1],x.by),`[보고 결재 요청] ${x.title} ${x.sheet}`,`${x.title}(${x.sheet})를 ${nameOf(S.me)}님이 승인했어요. 다음 결재 차례예요.\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
+    else showNotify('decNotify',[x.by],`[보고 결재 결과] ${x.title} ${x.sheet} ${v==='approved'?'결재 완료':'반려'}`,`${x.title}(${x.sheet})가 ${v==='approved'?'최종 결재 완료':'반려'}되었어요.${note?`\n반려 사유: ${note}`:''}`);
+  }catch(err){writeErr(err);}
+}
+function rpView(x){
+  const box=h('div',{class:'modal',onclick:e=>{if(e.target===box)box.remove();}},h('div',{class:'modal-card',style:'max-width:1180px'},
+    h('div',{class:'row between',style:'margin-bottom:8px'},h('b',{},`${x.title} ${x.sheet}`),h('button',{class:'btn ghost sm',type:'button',onclick:()=>box.remove()},'닫기')),
+    h('div',{class:'paper-wrap'},h('div',{class:'paper'},...paperParts(x.R,x)))));
+  document.body.append(box);
+}
+function renderRpInbox(){
+  const sec=$('rpInboxSec'), tb=$('rpInboxRows'), items=rpInbox(); if(!sec) return;
+  sec.classList.toggle('hidden',!items.length); tb.replaceChildren();
+  for(const x of items){
+    let act;
+    if(S.rpRejecting===x.id){const inp=h('input',{type:'text',placeholder:'반려 사유 (선택)',maxlength:'100',style:'min-width:140px'});
+      act=h('div',{class:'row',style:'flex-wrap:nowrap'},inp,h('button',{class:'btn bad sm',onclick:()=>rpDecide(x,'rejected',inp.value.trim())},'반려'),h('button',{class:'btn ghost sm',onclick:()=>{S.rpRejecting=null;render();}},'닫기'));}
+    else act=h('div',{class:'row',style:'justify-content:flex-end;flex-wrap:nowrap'},h('button',{class:'btn ghost sm',onclick:()=>rpView(x)},'보고서 보기'),h('button',{class:'btn ok sm',onclick:()=>rpDecide(x,'approved')},'승인'),h('button',{class:'btn bad sm',onclick:()=>{S.rpRejecting=x.id;render();}},'반려'));
+    tb.append(h('tr',{},h('td',{},`${x.title} (${x.sheet})`),h('td',{},personEl(x.by,true)),h('td',{},new Date(x.at).toLocaleDateString('ko-KR')),h('td',{},rpLine(x)),h('td',{class:'num'},act)));
+  }
+}
 
 function adminBox(u){
   const mail=String(u).includes('@')?String(u):emailOf(u);
@@ -2821,15 +2911,15 @@ async function doRender(){
   if(editingInView()){deferred=true;return;}
   await loadProfiles();
   autoLink();
-  const showInbox=S.me&&(rank(posAt(S.me,TODAY))>0||inboxItems().length>0);
+  const showInbox=S.me&&(rank(posAt(S.me,TODAY))>0||inboxItems().length>0||rpInbox().length>0);
   const tabs=$('tabs');
   tabs.querySelector('[data-tab="admin"]').classList.toggle('hidden',!S.isAdmin);
   tabs.querySelector('[data-tab="inbox"]').classList.toggle('hidden',!showInbox);
   const showDash=!!dashScope(); tabs.querySelector('[data-tab="dash"]').classList.toggle('hidden',!showDash);
-  const cnt=S.me?inboxItems().length:0; $('inboxCount').textContent=cnt;
+  const cnt=S.me?inboxItems().length+rpInbox().length:0; $('inboxCount').textContent=cnt;
   document.title=(cnt?`(${cnt}) `:'')+'재단 휴가 관리';
   const bn=$('apvBanner'); const myLate=S.me?inboxItems().filter(r=>waitInfo(r)?.bad).length:0; const allLate=S.isAdmin?overdueAll().length:0;
-  if(cnt&&S.tab!=='inbox'){bn.className='banner'+(myLate?' late':'');bn.replaceChildren(h('span',{},myLate?'⏰ ':'🔔 ',h('b',{},`결재할 신청이 ${cnt}건 있어요.`),myLate?` 이 중 ${myLate}건은 늦어지고 있거나 휴가일이 코앞이에요.`:''),h('button',{class:'btn sm',type:'button',onclick:()=>{S.tab='inbox';render();}},'결재함 열기'));}
+  if(cnt&&S.tab!=='inbox'){bn.className='banner'+(myLate?' late':'');bn.replaceChildren(h('span',{},myLate?'⏰ ':'🔔 ',h('b',{},`결재할 건이 ${cnt}건 있어요.`),myLate?` 이 중 ${myLate}건은 늦어지고 있거나 휴가일이 코앞이에요.`:''),h('button',{class:'btn sm',type:'button',onclick:()=>{S.tab='inbox';render();}},'결재함 열기'));}
   else if(allLate&&!(S.tab==='admin'&&S.sub==='requests')){bn.className='banner late';bn.replaceChildren(h('span',{},'⏰ ',h('b',{},`결재가 늦어진 신청이 ${allLate}건 있어요.`),' 결재자에게 확인하거나 관리자가 바로 처리할 수 있어요.'),h('button',{class:'btn sm',type:'button',onclick:()=>{S.tab='admin';S.sub='requests';render();}},'신청 내역 보기'));}
   else bn.className='banner hidden'; $('inboxCount').classList.toggle('hidden',!cnt);
   if((S.tab==='admin'&&!S.isAdmin)||(S.tab==='inbox'&&!showInbox)||(S.tab==='dash'&&!showDash)) S.tab='mine';
@@ -2838,7 +2928,7 @@ async function doRender(){
   if(S.me){$('who').textContent=`${PS[S.me]?.name||'직원'}님 · ${[posAt(S.me,TODAY),P(S.me).team].filter(Boolean).join(' · ')}${S.isAdmin?' · 관리자':''}`;}
   fillFy();
   if(S.tab==='mine') renderMine();
-  if(S.tab==='inbox') renderInbox();
+  if(S.tab==='inbox'){renderInbox();renderRpInbox();}
   if(S.tab==='cal') renderCal();
   if(S.tab==='admin') renderAdmin();
   if(S.tab==='dash') renderDash();
