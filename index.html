@@ -661,7 +661,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
     <div data-sub="lines" class="hidden">
       <section class="panel">
         <h2>담당자 검토</h2>
-        <p class="muted small" style="margin:-6px 0 12px">아래 종류는 결재선 맨 앞에 담당자 검토가 붙어요. 담당자가 확인(승인)하면 팀장부터 원래 결재선대로 이어져요. 담당자 본인이 신청하면 이 단계는 건너뛰어요. 이미 올라간 신청은 처음 결재선대로 진행돼요.</p>
+        <p class="muted small" style="margin:-6px 0 12px">아래 종류는 결재선이 담당자 › 팀장 › 국원장 › 상무 순서로 상무까지 올라가요(전결 규정과 상관없이). 담당자가 확인(승인)하면 팀장부터 이어지고, 해당 직위가 없는 단계는 건너뛰어요. 담당자 본인이 신청하면 이 단계는 건너뛰어요. 이미 올라간 신청은 처음 결재선대로 진행돼요.</p>
         <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap"><label class="f" style="min-width:240px">담당자 <select id="rvWho"></select></label></div>
         <h3 style="margin:14px 0 6px;font-size:14px">검토할 종류</h3>
         <div class="chk" id="rvTypes"></div>
@@ -690,7 +690,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.02-3</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.02-4</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -1352,8 +1352,17 @@ function chainFor(u){const my=rank(posAt(u,TODAY)),line=lineFor(u);
   return out;}
 const REVIEW_DEF=['official','special','absence','sick'];   // 담당자 검토가 필요한 종류 (연차·대체휴가·가정간호·출장 제외)
 const reviewCfg=()=>{const r=C().review||{};return {p:r.p||'',types:Array.isArray(r.types)?r.types:REVIEW_DEF};};
+const REVIEW_TOP=3;   // 담당자 검토 종류는 상무(3단계)까지 결재
+function reviewChain(u,type){   // 팀장 › 국원장 › 상무 순서로 상무까지 채우고, 그 위(이사장)는 빼요
+  const my=rank(posAt(u,TODAY)), ch=chainFor(u); if(my>=REVIEW_TOP) return stepsFor0(u,type);
+  const lv=s=>typeof s==='string'?STEP_LEVEL[s]:rank(posAt(s.p,TODAY));
+  const out=ch.filter(s=>lv(s)<=REVIEW_TOP);
+  for(let L=my+1;L<=REVIEW_TOP;L++){ if(out.some(s=>lv(s)===L)) continue;
+    const st=STEPS.find(p=>STEP_LEVEL[p]===L&&approversFor(p,u).length); if(st) out.push(st); }
+  return out.map((s,i)=>[s,i]).sort((a,b)=>lv(a[0])-lv(b[0])||a[1]-b[1]).map(x=>x[0]);
+}
 function stepsFor(u,type){
-  const ch=stepsFor0(u,type), rv=reviewCfg();
+  const rv=reviewCfg(), ch=rv.types.includes(type)?reviewChain(u,type):stepsFor0(u,type);
   if(!rv.p||!rv.types.includes(type)||idEq(u,rv.p)||isRetired(rv.p)) return ch;
   return [{p:rv.p,label:`담당자(${nameOf(rv.p)})`},...ch.filter(s=>!(typeof s==='object'&&s&&idEq(rv.p,s.p)))];
 }
@@ -2637,7 +2646,7 @@ function renderLines(){
   });
   const pv=$('linePreview'); pv.replaceChildren();
   for(const u of staff){const l=lineFor(u),ch=chainFor(u);pv.append(h('tr',{},h('td',{},personEl(u,true)),h('td',{class:'muted'},P(u).team||''),h('td',{},l?l.name:h('span',{class:'muted'},'기본')),h('td',{},ch.length?ch.map(stepLabel).join(' › '):'바로 승인')));}
-  const rv=reviewCfg(); if(rv.p) pv.append(h('tr',{},h('td',{colspan:'4',class:'muted small'},`${rv.types.map(k=>TYPES[k]?.label).filter(Boolean).join('·')}은(는) 위 순서 앞에 담당자(${nameOf(rv.p)}) 검토가 먼저 붙어요.`)));
+  const rv=reviewCfg(); if(rv.types.length) pv.append(h('tr',{},h('td',{colspan:'4',class:'muted small'},`${rv.types.map(k=>TYPES[k]?.label).filter(Boolean).join('·')}은(는) 위 순서와 달리 ${rv.p?`담당자(${nameOf(rv.p)}) › `:''}팀장 › 국원장 › 상무 순서로 상무까지 결재해요.`)));
 }
 $('addLine').addEventListener('click',()=>writeConfig(c=>{c.lines=c.lines||[];c.lines.push({id:Date.now().toString(36),name:'새 결재라인',steps:['팀장','국원장','이사'],teams:[],people:[]});}).catch(writeErr));
 document.addEventListener('click',e=>{const b=e.target.closest('#calMode button');if(b){S.calMode=b.dataset.m;render();}});
