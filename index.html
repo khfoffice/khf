@@ -683,7 +683,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.11.23-6</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.02-1</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -1128,6 +1128,13 @@ const TYPES={   // 이 순서대로 신청 화면 목록에 나와요
   compgrant:{label:'대체휴가 부여',grant:true},
 };
 const isTrip=r=>!!TYPES[r.type]?.trip;
+/* 난임치료휴가: 저장은 '특별휴가'(type special)로 하고, 본인 원본에만 sub:'infert', 공용 사본에는 pv:1만 남겨요.
+   팀 캘린더·현황 메일 등 공용 화면은 '특별휴가'로만 보이고, 본인·결재자·관리자 화면에만 실제 종류가 보여요. */
+const INF_DAYS=6, INF_PAID=2;   // 남녀고용평등법 제18조의3: 연 6일, 최초 2일 유급
+const isInf=r=>r.sub==='infert'||!!r.pv;
+const canSeePv=r=>!r.uid||r.uid===S.me||S.isAdmin||(ev(r).steps||[]).some(st=>typeof st==='string'?fits(posAt(S.me,TODAY),st)&&scopeOK(st,r.uid,S.me):idEq(S.me,st.p));
+const tLabel=r=>isInf(r)&&canSeePv(r)?'특별휴가(난임치료)':(TYPES[r.type]?.label||'휴가');
+const infUsed=(u,fy)=>reqsOf(u).filter(r=>r.sub==='infert'&&fyOf(r.start)===fy&&ev({...r,uid:u}).status!=='rejected').reduce((a,r)=>a+r.hours,0);
 const UNITS={day:'종일',am:'오전 반일',pm:'오후 반일',hour:'시간'};
 const STATUS={pending:'결재 중',approved:'승인',rejected:'반려'};
 const DEF={fsm:1,hpd:8,chain:['팀장','국원장','이사'],final:{0:1,1:3,2:3},extra:{},off:[],people:{}};
@@ -1497,7 +1504,7 @@ function writeDoc(path,cur,mutate){
 }
 /* 개인정보 분리: 사유·입사일 등은 본인과 관리자만 읽을 수 있는 곳에 저장 */
 const SENS=[]; // 입사일·조정값은 직원 본인 잔여 연차 계산에 필요해 공용 설정에 둠
-const pubReq=r=>({...r}); // 사유·공가 증빙은 결재자가 볼 수 있도록 캘린더 사본에도 남김 (화면에는 본인·결재자·관리자에게만 표시)
+const pubReq=r=>{if(!r.sub)return {...r};const {sub,reason,...x}=r;return {...x,pv:1};}; // 사유·공가 증빙은 결재자가 볼 수 있도록 캘린더 사본에도 남김 (화면에는 본인·결재자·관리자에게만 표시). 난임치료휴가(sub)는 공용 사본에 '특별휴가'로만 남기고 사유도 빼요
 let syncT=null;
 function syncCal(){
   if(!S.db) return; clearTimeout(syncT);
@@ -1662,7 +1669,7 @@ function fillFrom(){
   sel.replaceChildren(h('option',{value:''},'자동 (오래된 근무분부터)'),...grants.filter(g=>g.hours-g.used>0).map(g=>h('option',{value:g.id,selected:g.id===cur},`${gLabel(g)}${g.label?' · '+g.label:''} · 남은 ${fmtH(g.hours-g.used)}`)));
 }
 function typeCell(r){
-  const out=[h('div',{},TYPES[r.type]?.label)];
+  const out=[h('div',{},tLabel(r))];
   if(r.adv) out.push(h('div',{class:'small',style:'color:var(--warn)'},`다음연도분 ${fmtH(r.adv)} 미리 사용`));
   if((r.type==='comp'||r.type==='compgrant')&&r.uid){
     const a=compAlloc(r.uid,fyOf(r.start));
@@ -1681,7 +1688,7 @@ function toggleOff(){const on=$('fType').value==='official';$('offBox').classLis
   if(on&&!S.assets){$('oNote').textContent='이 화면에서는 파일을 올릴 수 없어요. 증빙은 관리자에게 따로 제출해 주세요.';}}
 async function deleteFiles(r){if(!S.assets||!r.files)return;for(const f of r.files){try{await S.assets.delete(f.id);}catch(e){console.warn(e);}}}
 function formState(){
-  const type=$('fType').value, unit=S.unit, hpd=HPD();
+  const raw=$('fType').value, type=raw==='infert'?'special':raw, sub=raw==='infert'?'infert':null, unit=S.unit, hpd=HPD();
   const start=$('fStart').value; let end=unit==='day'?$('fEnd').value:start;
   let hours=0, info='';
   if(start&&end&&end>=start){
@@ -1689,7 +1696,7 @@ function formState(){
     else if(unit==='hour'){hours=Number($('fHours').value);info=`${$('fTime').value}부터 ${hours}시간`;}
     else{hours=isOff(start)?Math.min(hpd/2,satHoursFor(S.me,start)):hpd/2;info=UNITS[unit]+(isOff(start)&&hours?' (토요 근무)':'');}
   }
-  return {type,unit,start,end,hours,info,time:unit==='hour'?$('fTime').value:null,reason:$('fReason').value.trim()};
+  return {type,sub,unit,start,end,hours,info,time:unit==='hour'?$('fTime').value:null,reason:$('fReason').value.trim()};
 }
 function updateSummary(){
   fillFrom();
@@ -1703,6 +1710,8 @@ function updateSummary(){
   else if(f.hours) parts.push(h('span',{},f.info,' · ',h('b',{},fmtH(f.hours))));
   if(f.type==='annual'&&f.start&&f.hours){const b=pool(S.me,fyOf(f.start),'annual'),over=f.hours-Math.max(0,b.remain-b.pend);
     if(over>0&&b.advCap) parts.push(h('span',{style:'color:var(--warn);font-weight:600'},`  다음연도 연차 ${fmtH(over)} 미리 사용 (복무규정 제36조③, 한도 ${fmtH(b.advCap)})`));}
+  if(f.sub==='infert'){const used=f.start?infUsed(S.me,fyOf(f.start)):0,hpd=HPD();
+    parts.push(h('div',{class:'small',style:'color:var(--accent);margin:4px 0'},`난임치료휴가 올해 사용 ${fmtH(used)} / ${INF_DAYS}일 (최초 ${INF_PAID}일 유급, 그 뒤는 무급). 다른 직원에게는 '특별휴가'로만 보이고, 사유는 결재자에게도 보이지 않아요(본인·관리자만).`));}
   const ch=stepsFor(S.me,f.type);
   parts.push(h('span',{},'  결재선 ',h('b',{},ch.length?ch.map(stepLabel).join(' › '):'없음 (바로 승인)')));
   box.append(...parts);
@@ -1725,6 +1734,8 @@ function validate(f){
     if(used+add>hpd) return `${fmtD(s)}에 이미 신청한 휴가와 겹쳐요.`;
   }
   const kind=TYPES[f.type].pool;
+  if(f.sub==='infert'){const used=infUsed(S.me,fyOf(f.start)),cap=INF_DAYS*HPD();
+    if(used+f.hours>cap) return `난임치료휴가는 1년에 ${INF_DAYS}일까지예요. 올해 남은 ${fmtH(Math.max(0,cap-used))}보다 많아요. 넘는 날은 연차로 신청해 주세요.`;}
   if(f.type==='official'){
     if(!$('oText').value.trim()) return '공가 사유·내용을 적어 주세요.';
   }
@@ -1747,6 +1758,7 @@ async function submitReq(ev0){
   if(f.time) r.time=f.time;
   if(advH>0) r.adv=advH;
   if(f.type==='comp'&&$('fFrom').value) r.from=$('fFrom').value;
+  if(f.sub) r.sub=f.sub;
   $('submitBtn').disabled=true;
   try{
     if(f.type==='official'){
@@ -1762,7 +1774,7 @@ async function submitReq(ev0){
     await writeLeaves(S.me,d=>d.requests.push(r));
     if(f.type==='official'){S.oFiles=[];renderOFiles();$('oText').value='';}
     msg.textContent=steps.length?`신청했어요. ${stepLabel(steps[0])} 결재를 기다려요.`:'신청했어요. 결재선이 없어 바로 승인됐어요.';msg.className='msg good';
-    showNotify('reqNotify',recipientsAt({...r,uid:S.me},0),`[휴가 결재 요청] ${nameOf(S.me)} ${TYPES[r.type].label}`,`${nameOf(S.me)}님이 ${TYPES[r.type].label}를 신청했어요.\n기간: ${periodText(r)}${r.reason?`\n사유: ${r.reason}`:''}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
+    showNotify('reqNotify',recipientsAt({...r,uid:S.me},0),`[휴가 결재 요청] ${nameOf(S.me)} ${TYPES[r.type].label}`,`${nameOf(S.me)}님이 ${tLabel(r)}를 신청했어요.\n기간: ${periodText(r)}${r.reason?`\n사유: ${r.reason}`:''}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
     $('fReason').value='';
   }catch(e){writeErr(e,msg);}
   finally{$('submitBtn').disabled=S.readOnly;}
@@ -1779,7 +1791,7 @@ async function decide(r,v,note){
       d.d[r.id]={step:stepKey(step),v,at:Date.now(),u:r.uid,sig:sig(r),...(note?{note}:{})};
     });
     S.rejecting=null;
-    const label=TYPES[r.type]?.label||'휴가', who=nameOf(r.uid);
+    const label=tLabel(r), who=nameOf(r.uid);
     if(v==='approved'&&e.idx+1<e.steps.length) showNotify('decNotify',recipientsAt(r,e.idx+1),`[휴가 결재 요청] ${who} ${label}`,`${who}님의 ${label} 신청을 ${nameOf(S.me)}님이 승인했어요. 다음 결재 차례예요.\n기간: ${periodText(r)}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
     else showNotify('decNotify',[r.uid],`[휴가 결재 결과] ${label} ${v==='approved'?'승인':'반려'}`,`${who}님, 신청하신 ${label}가 ${v==='approved'?'최종 승인':'반려'}되었어요.\n기간: ${periodText(r)}${note?`\n반려 사유: ${note}`:''}`);
   }catch(err){writeErr(err);}
@@ -1787,7 +1799,7 @@ async function decide(r,v,note){
 async function cancelMine(id){const r=(S.priv[S.me]?.requests||[]).find(x=>x.id===id);try{await writeLeaves(S.me,d=>{d.requests=d.requests.filter(x=>x.id!==id);});if(r)await deleteFiles(r);}catch(e){writeErr(e);}}
 async function adminSet(r,status){
   try{await serial('approvals/'+r.id,()=>status?S.db.doc('approvals/'+r.id).set({status,by:S.me,at:Date.now(),u:r.uid,sig:sig(r)}):S.db.doc('approvals/'+r.id).delete());
-    if(status){const label=TYPES[r.type]?.label||'휴가';showNotify('decNotify',[r.uid],`[휴가 결재 결과] ${label} ${status==='approved'?'승인':'반려'}`,`${nameOf(r.uid)}님, 신청하신 ${label}가 관리자(${nameOf(S.me)}) 처리로 ${status==='approved'?'최종 승인':'반려'}되었어요.\n기간: ${periodText(r)}`);}
+    if(status){const label=tLabel(r);showNotify('decNotify',[r.uid],`[휴가 결재 결과] ${label} ${status==='approved'?'승인':'반려'}`,`${nameOf(r.uid)}님, 신청하신 ${label}가 관리자(${nameOf(S.me)}) 처리로 ${status==='approved'?'최종 승인':'반려'}되었어요.\n기간: ${periodText(r)}`);}
   }catch(e){writeErr(e);}
 }
 async function adminDelete(r){
@@ -1952,7 +1964,7 @@ function renderMine(){
   const side=$('sideStats'); side.replaceChildren();
   const cp=pool(S.me,fy,'comp');
   side.append(h('div',{class:'mini'},h('span',{},'대체휴가 잔여'),h('b',{},fmtH(cp.remain)),h('span',{},`부여 ${fmtH(cp.granted)}`+(cp.pend?` · 사용 결재 중 ${fmtH(cp.pend)}`:'')+(cp.sched?` · 부여 결재 중 ${fmtH(cp.sched)}`:''))));
-  const o=otherUse(S.me,fy); const txt=['hctrip','trip','official','special','absence','sick'].filter(k=>o[k]).map(k=>`${TYPES[k].label} ${fmtH(o[k])}`).join(' · ');
+  const o=otherUse(S.me,fy); const txt=['hctrip','trip','official','special','absence','sick'].filter(k=>o[k]).map(k=>`${TYPES[k].label} ${fmtH(o[k])}`).join(' · ')+((iu=>iu?` · 난임치료 신청 ${fmtH(iu)} / ${INF_DAYS}일`:'')(infUsed(S.me,fy)));
   side.append(h('div',{class:'mini'},h('span',{},'그 밖의 사용 (승인)'),h('b',{style:'font-size:15px;margin-top:4px'},txt||'없음')));
   // my list
   const GROUPS={all:['전체',()=>true],annual:['연차',r=>r.type==='annual'],comp:['대체휴가',r=>r.type==='comp'||r.type==='compgrant'],other:['출장·공가 등',r=>['hctrip','trip','official','special','absence','sick'].includes(r.type)]};
@@ -2921,7 +2933,7 @@ async function saveCsv(name,rows){
 }
 function csvAll(){
   const rows=[['직원','직위','국','팀','종류','단위','시작일','종료일','시작 시각','사용 일수','사유','결재선','상태']];
-  for(const r of allRequests().filter(r=>fyOf(r.start)===S.fy)){const p=P(r.uid),e=ev(r);rows.push([nameOf(r.uid),posAt(r.uid,TODAY),p.bureau||'',p.team||'',TYPES[r.type]?.label,UNITS[r.unit],r.start,r.end,r.time||'',toDays(r.hours),r.reason||'',(r.steps||[]).join('>'),e.override?'관리자 '+STATUS[e.status]:STATUS[e.status]]);}
+  for(const r of allRequests().filter(r=>fyOf(r.start)===S.fy)){const p=P(r.uid),e=ev(r);rows.push([nameOf(r.uid),posAt(r.uid,TODAY),p.bureau||'',p.team||'',tLabel(r),UNITS[r.unit],r.start,r.end,r.time||'',toDays(r.hours),r.reason||'',(r.steps||[]).join('>'),e.override?'관리자 '+STATUS[e.status]:STATUS[e.status]]);}
   saveCsv(`휴가신청_${S.fy}.csv`,rows);
 }
 function csvBal(){
@@ -2932,7 +2944,7 @@ function csvBal(){
 
 /* ---------- 초기화 ---------- */
 function setupUI(){
-  for(const [k,v] of Object.entries(TYPES)) if(!v.grant) $('fType').append(h('option',{value:k},v.label));
+  for(const [k,v] of Object.entries(TYPES)) if(!v.grant){$('fType').append(h('option',{value:k},v.label));if(k==='special')$('fType').append(h('option',{value:'infert'},'난임치료휴가'));}
   const seg=$('fUnit');
   for(const [k,v] of Object.entries(UNITS)) seg.append(h('button',{type:'button','data-u':k,'aria-pressed':String(k===S.unit),onclick:()=>{S.unit=k;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.u===k)));updateSummary();}},v));
   for(let t=9;t<=17;t++) for(const mm of ['00','30']) $('fTime').append(h('option',{value:`${pad(t)}:${mm}`},`${pad(t)}:${mm}`));
