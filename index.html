@@ -699,7 +699,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.03-6</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.03-7</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -1834,6 +1834,7 @@ async function decide(r,v,note){
 }
 async function cancelMine(id){const r=(S.priv[S.me]?.requests||[]).find(x=>x.id===id);try{await writeLeaves(S.me,d=>{d.requests=d.requests.filter(x=>x.id!==id);});if(r)await deleteFiles(r);}catch(e){writeErr(e);}}
 async function adminSet(r,status){
+  if(idEq(S.me,r.uid)){notice('본인 신청은 직접 승인·반려할 수 없어요. 결재선의 결재자가 처리해요.');return;}
   try{await serial('approvals/'+r.id,()=>status?S.db.doc('approvals/'+r.id).set({status,by:S.me,at:Date.now(),u:r.uid,sig:sig(r)}):S.db.doc('approvals/'+r.id).delete());
     if(status){const label=tLabel(r);showNotify('decNotify',[r.uid],`[휴가 결재 결과] ${label} ${status==='approved'?'승인':'반려'}`,`${nameOf(r.uid)}님, 신청하신 ${label}가 관리자(${nameOf(S.me)}) 처리로 ${status==='approved'?'최종 승인':'반려'}되었어요.\n기간: ${periodText(r)}`);}
   }catch(e){writeErr(e);}
@@ -2890,8 +2891,10 @@ function renderAdmin(){
       if(byTeam&&teamOf(r.uid)!==prevT){prevT=teamOf(r.uid);at.append(h('tr',{class:'grp'},h('td',{colspan:'7',style:'background:var(--cell);font-weight:600;padding:6px 10px'},`${prevT} · ${cnt[prevT]}건`)));}
       const e=ev(r);
       const acts=h('div',{class:'row',style:'justify-content:flex-end;flex-wrap:nowrap'});
-      if(e.override) acts.append(h('button',{class:'btn ghost sm',onclick:()=>adminSet(r,null)},'되돌리기'));
-      else if(e.status==='pending') acts.append(h('button',{class:'btn ok sm',onclick:()=>adminSet(r,'approved')},'승인'),h('button',{class:'btn bad sm',onclick:()=>adminSet(r,'rejected')},'반려'));
+      const own=idEq(S.me,r.uid);   // 본인 신청은 관리자라도 직접 승인·반려하지 않고 결재선대로 처리
+      if(own&&e.status==='pending') acts.append(h('span',{class:'muted small',style:'white-space:nowrap;margin-right:6px'},'본인 신청 · 결재자 처리'));
+      else if(e.override&&!own) acts.append(h('button',{class:'btn ghost sm',onclick:()=>adminSet(r,null)},'되돌리기'));
+      else if(e.status==='pending'&&!own) acts.append(h('button',{class:'btn ok sm',onclick:()=>adminSet(r,'approved')},'승인'),h('button',{class:'btn bad sm',onclick:()=>adminSet(r,'rejected')},'반려'));
       acts.append(armBtn('d'+r.id,'삭제','정말 삭제?',()=>adminDelete(r)));
       at.append(h('tr',{},h('td',{},personEl(r.uid)),h('td',{},whenEl(r)),h('td',{},typeCell(r)),h('td',{class:'num'},fmtH(r.hours)),h('td',{},lineEl(r),(e.status==='pending'&&(r.steps||[]).map(stepKey).join()!==stepsFor(r.uid,r.type).map(stepKey).join())?h('div',{class:'muted small'},'지금 결재선: '+(stepsFor(r.uid,r.type).map(stepLabel).join(' › ')||'없음')):null),h('td',{},badge(e.status)),h('td',{class:'num'},acts)));
     }
