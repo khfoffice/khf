@@ -677,7 +677,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.03 (v74)';
+const APP_VER='2026.12.03 (v75)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -2808,9 +2808,14 @@ function ptCalc(d){const r=d.r||{},n=d.n||{},num=v=>Number(v)||0;const items={da
   const pay=Object.values(items).reduce((a,b)=>a+b,0),ded=Object.values(d.ded||{}).reduce((a,b)=>a+num(b),0);return {items,pay,ded,net:pay-ded};}
 const fmtDay=s=>{if(!s)return '';const d=parse(s);return `${d.getMonth()+1}/${d.getDate()}(${DOWK[d.getDay()]})`;};
 // 시각 고르기: 시(00~23)와 분(10분 단위) 두 칸
-const timeSel10=f=>(x,tr,upd)=>{const [hh,mm]=String(x[f]||'').split(':');const set=()=>{const a=hs.value,b=ms.value;x[f]=a!==''&&b!==''?`${a}:${b}`:'';upd();};
-  const hs=h('select',{'aria-label':(f==='from'?'시작':'종료')+' 시',onchange:()=>{if(hs.value!==''&&ms.value==='')ms.value='00';set();}},h('option',{value:''},'시'),Array.from({length:24},(_,i)=>pad(i)).map(v=>h('option',{value:v,selected:hh===v},v+'시')));
+const timeSel10=(f,allDay)=>(x,tr,upd)=>{const isAll=allDay&&x[f]===OT_ALL;const [hh,mm]=isAll?['','']:String(x[f]||'').split(':');
+  const set=()=>{const a=hs.value,b=ms.value;
+    if(allDay&&a===OT_ALL){x.from=OT_ALL;x.to=OT_ALL;(tr._re||[]).forEach(r=>r());upd();return;}
+    if(allDay&&otAllDay(x)){const o=f==='from'?'to':'from';if(x[o]===OT_ALL)x[o]='';x[f]=a!==''?`${a}:${b||'00'}`:'';(tr._re||[]).forEach(r=>r());upd();return;}
+    x[f]=a!==''&&b!==''?`${a}:${b}`:'';upd();};
+  const hs=h('select',{'aria-label':(f==='from'?'시작':'종료')+' 시',onchange:()=>{if(hs.value!==''&&hs.value!==OT_ALL&&ms.value==='')ms.value='00';set();}},h('option',{value:''},'시'),allDay?h('option',{value:OT_ALL,selected:isAll},'종일'):null,Array.from({length:24},(_,i)=>pad(i)).map(v=>h('option',{value:v,selected:hh===v},v+'시')));
   const ms=h('select',{'aria-label':(f==='from'?'시작':'종료')+' 분',onchange:set},h('option',{value:''},'분'),['00','10','20','30','40','50'].map(v=>h('option',{value:v,selected:mm!=null&&String(Math.floor(Number(mm)/10)*10).padStart(2,'0')===v&&hh!==undefined&&hh!==''},v+'분')));
+  if(isAll)ms.disabled=true;
   return h('span',{class:'row',style:'gap:2px;flex-wrap:nowrap'},hs,ms);};
 function hoursOf(a,b){if(!a||!b)return 0;const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let t=(h2*60+m2)-(h1*60+m1);if(t<0)t+=1440;return Math.round(t/6)/10;}
 function prevMonthPeriod(ym){if(!ym)return '';const [y,m]=ym.split('-').map(Number);const p=new Date(y,m-2,20),e=new Date(y,m-1,19);return `${ymd(p)} ~ ${ymd(e)}`;}
@@ -2818,10 +2823,12 @@ const CONDOL=[['축의금','결혼','본인',500000],['축의금','결혼','자�
   ['조위금','사망','본인','1개월분 급여'],['조위금','사망','배우자','1개월분 급여의 50%'],['조위금','사망','자녀','1개월분 급여의 50%'],['조위금','사망','부모(본인·배우자)',300000],['조위금','사망','조부모(본인·배우자)',200000]];
 const condolLabel=c=>`${c[1]} - ${c[2]}`;
 const DUTY=[{k:'평일',t:'18시~익일 08시',v:60000},{k:'토요일',t:'14시~익일 09시',v:90000},{k:'휴일',t:'09시~익일 09시',v:120000}];
-// 시간외: 휴일·휴무일(토·일) 하루 출장은 8시간으로 인정. 평일 공휴일은 사유에 "휴일 출장"
-const otTrip8=x=>!!x&&!!x.day&&/출장/.test(String(x.reason||''))&&(/휴일|공휴|휴무/.test(String(x.reason||''))||[0,6].includes(parse(x.day).getDay()));
-function otFill(x,tr){if(otTrip8(x)&&!x.from&&!x.to){x.from='09:00';x.to='18:00';(tr._re||[]).forEach(f=>f());}}
-const otHours=x=>otTrip8(x)?8:hoursOf(x.from,x.to);
+// 시간외: 시작·종료에 "종일"을 고르면 8시간, 시간을 고르면 그만큼(8시간이 넘으면 종일 = 8시간)
+const OT_ALL='종일';
+const otAllDay=x=>!!x&&(x.from===OT_ALL||x.to===OT_ALL);
+const otOver=x=>!otAllDay(x)&&hoursOf(x.from,x.to)>8;
+const otHours=x=>otAllDay(x)?8:Math.min(8,hoursOf(x.from,x.to));
+const otTimeText=x=>otAllDay(x)?'종일':x.from&&x.to?`${x.from}~${x.to}${otOver(x)?' (종일)':''}`:'';
 const dutyByDay=date=>{if(!date)return '평일';const w=parse(date).getDay();return w===0?'휴일':w===6?'토요일':'평일';};
 const ALLOW_RATE=(kind,date,duty)=>{if(kind==='가정간호')return 40000;if(kind==='당직'){const o=DUTY.find(x=>x.k===(duty||dutyByDay(date)));return o?o.v:60000;}return 0;};
 function allowTimeLine(x){if(x.kind==='행사지원'){if(x.time&&Number(x.hours)>0)return `${x.time} (${x.hours}시간)`;return Number(x.hours)>0?`(${x.hours}시간)`:'';}if(x.kind==='당직')return x.time||'';return '';}
@@ -3023,14 +3030,14 @@ const FORMS={
     check:d=>!(d.rows||[]).some(x=>x.day)?'근무일을 넣어 주세요.':null,
     edit(d,form){const tot=h('b',{class:'total'}),per=h('span',{class:'small muted'});const upd=()=>{tot.textContent=sumBy(d.rows,x=>otHours(x))+'시간';per.textContent='대상 기간 '+prevMonthPeriod(d.month);};
       form.append(h('label',{class:'f'},'지급 월',h('input',{type:'month',id:'e_month',value:d.month||'',oninput:e=>{d.month=e.target.value;upd();}}),per),textIn(d,'account','지급계좌 (선택)','f s4'),
-        h('datalist',{id:'otReasons'},['야간진료','방문진료','청구소견서 작성','행사 지원','출장','휴일 출장'].map(x=>h('option',{value:x}))),
-        rowsEditor(d,'rows',[{f:'reason',t:'사유',ph:'예: 야간진료',list:'otReasons',on:(x,tr)=>{if(String(x.reason||'').trim()==='야간진료'){x.place='서울의원';x.from='17:30';x.to='20:30';const pl=tr.querySelector('[data-f=place]');if(pl)pl.value=x.place;(tr._re||[]).forEach(f=>f());}otFill(x,tr);}},{f:'day',t:'근무일',type:'date',w:140,on:(x,tr)=>otFill(x,tr)},{f:'place',t:'근무장소',ph:'예: 서울의원',w:120},{f:'from',t:'시작',render:timeSel10('from')},{f:'to',t:'종료',render:timeSel10('to')},{t:'계(시간)',calc:x=>otHours(x)||''}],upd),
-        h('div',{class:'f s6',style:'align-items:flex-end'},h('span',{},'합계 ',tot)),h('p',{class:'muted small f s6',style:'margin:0'},'기간: 전월 20일 ~ 당월 19일까지 · 사유에 "야간진료"를 고르면 근무장소 서울의원, 17시 30분 ~ 20시 30분(3시간)이 자동으로 들어가요. 토·일요일에 사유를 "출장"으로 쓰면 하루 8시간으로 계산해요 (평일 공휴일은 "휴일 출장").'));upd();},
+        h('datalist',{id:'otReasons'},['야간진료','방문진료','청구소견서 작성','행사 지원','출장'].map(x=>h('option',{value:x}))),
+        rowsEditor(d,'rows',[{f:'reason',t:'사유',ph:'예: 야간진료',list:'otReasons',on:(x,tr)=>{if(String(x.reason||'').trim()==='야간진료'){x.place='서울의원';x.from='17:30';x.to='20:30';const pl=tr.querySelector('[data-f=place]');if(pl)pl.value=x.place;(tr._re||[]).forEach(f=>f());}}},{f:'day',t:'근무일',type:'date',w:140},{f:'place',t:'근무장소',ph:'예: 서울의원',w:120},{f:'from',t:'시작',render:timeSel10('from',true)},{f:'to',t:'종료',render:timeSel10('to',true)},{t:'계(시간)',calc:x=>otHours(x)?otHours(x)+(otAllDay(x)||otOver(x)?' (종일)':''):''}],upd),
+        h('div',{class:'f s6',style:'align-items:flex-end'},h('span',{},'합계 ',tot)),h('p',{class:'muted small f s6',style:'margin:0'},'기간: 전월 20일 ~ 당월 19일까지 · 사유에 "야간진료"를 고르면 근무장소 서울의원, 17시 30분 ~ 20시 30분(3시간)이 자동으로 들어가요. 시작·종료에서 "종일"을 고르면 8시간, 시간을 고르면 그만큼 계산하고 8시간이 넘으면 종일(8시간)로 해요.'));upd();},
     paper:d=>{const rows=(d.rows||[]).filter(x=>x.day);return formPaper(d,'시 간 외 근 무 신 청 서',[
       kvTable([['부    서',d.team||R(d.author)?.team||''],['성    명',nameK(d.author)],['기    간',prevMonthPeriod(d.month)]],24),
       h('table',{class:'items',style:'margin-top:3mm'},h('colgroup',{},['10mm','','26mm','28mm','30mm','16mm'].map(w=>h('col',w?{style:'width:'+w}:{}))),
         h('tr',{},h('th',{rowspan:rows.length+Math.max(0,8-rows.length)+2,style:'writing-mode:vertical-rl;letter-spacing:.3em'},'시간외근무내용'),['사 유','근무일','근무장소','근무시간','계'].map(t=>h('th',{},t))),
-        rows.map(x=>h('tr',{},h('td',{},x.reason||''),h('td',{class:'c'},fmtDay(x.day)),h('td',{class:'c'},x.place||''),h('td',{class:'c'},otTrip8(x)?'1일 출장':x.from&&x.to?`${x.from}~${x.to}`:''),h('td',{class:'r'},otHours(x)?otHours(x)+'시간':''))),
+        rows.map(x=>h('tr',{},h('td',{},x.reason||''),h('td',{class:'c'},fmtDay(x.day)),h('td',{class:'c'},x.place||''),h('td',{class:'c'},otTimeText(x)),h('td',{class:'r'},otHours(x)?otHours(x)+'시간':''))),
         Array.from({length:Math.max(0,8-rows.length)},()=>h('tr',{},[0,1,2,3,4].map(()=>h('td',{style:'height:6.5mm'})))),
         h('tr',{},h('th',{colspan:4},'합  계'),h('td',{class:'r',style:'font-weight:700'},sumBy(rows,x=>otHours(x))+'시간'))),
       d.account?smallNote(' * 지급계좌 : '+d.account):null,signLine(d,'신청인')]);}},
