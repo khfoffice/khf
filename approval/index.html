@@ -677,7 +677,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.02 (v73)';
+const APP_VER='2026.12.03 (v74)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -2436,7 +2436,7 @@ function viewAdmin(v){if(!S.isAdmin){v.append(h('section',{class:'panel'},h('p',
 /* ---------- 관리 › 신청서 집계: 종류별·월별로 모아 지급 결의 기안을 만든다 ---------- */
 const AGG={
   allow:{basis:'month',days:d=>{const c={};for(const x of d.rows||[])if(x.kind&&(x.day||Number(x.amount)))(c[x.kind]=c[x.kind]||[]).push(x.day||'');return c;},sum:d=>[allowDayText(AGG.allow.days(d)),sumBy(d.rows,x=>x.amount)]},
-  overtime:{basis:'month',hours:true,sum:d=>[`${(d.rows||[]).filter(x=>x.day).length}일 (${prevMonthPeriod(d.month)})`,Math.round(sumBy(d.rows,x=>hoursOf(x.from,x.to))*10)/10]},
+  overtime:{basis:'month',hours:true,sum:d=>[`${(d.rows||[]).filter(x=>x.day).length}일 (${prevMonthPeriod(d.month)})`,Math.round(sumBy(d.rows,x=>otHours(x))*10)/10]},
   condol:{basis:'done',sum:d=>[`${d.ctype||''}${d.reason?' ('+d.reason+')':''}`,Number(d.amount)||0]},
   subsidy:{basis:'done',sum:d=>[`${String(d.stype||'').split(',')[0]} · ${d.content||''}${d.usePlace?' ('+d.usePlace+')':''}`,Number(d.amount)||0]},
   parttime:{basis:'month',sum:d=>[`${d.worker||''} ${ptDays(d)}일 (실수령 ${won(ptCalc(d).net)}원)`,ptCalc(d).pay]},
@@ -2489,7 +2489,7 @@ function adminAgg(v){
     const r=RULES.find(x=>x.t==='지출(지급)');d.rule=r?r.id:'';go('new',{edit:{d}});};
   const exportX=()=>xlsxSave(`${lab}_${A.ym}.xlsx`,[{name:A.ym,rows:[[`${y}년 ${+mm}월 ${lab} 집계`],head,...personRows(sel),['','합계','','',total]],cols:[5,10,12,40,12,24]}]);
   // 시간외근무: 지급 결의 기안 없이 '시간외 근무자 현황' 표(엑셀)만 만든다 (재단 현황표 양식)
-  const otRows=()=>{const by=new Map();for(const d of sel){const o=by.get(d.author)||{h:0,notes:[]};for(const x of (d.rows||[]).filter(x=>x.day)){o.h+=hoursOf(x.from,x.to)||0;const dd=parse(x.day);const ln=`${dd.getMonth()+1}/${dd.getDate()} ${x.reason||''}`.trim();if(!o.notes.includes(ln))o.notes.push(ln);}by.set(d.author,o);}
+  const otRows=()=>{const by=new Map();for(const d of sel){const o=by.get(d.author)||{h:0,notes:[]};for(const x of (d.rows||[]).filter(x=>x.day)){o.h+=otHours(x)||0;const dd=parse(x.day);const ln=`${dd.getMonth()+1}/${dd.getDate()} ${x.reason||''}`.trim();if(!o.notes.includes(ln))o.notes.push(ln);}by.set(d.author,o);}
     const grp=k=>{const r=R(k)||{};const bo=r.branch&&!isHqBranch(r.branch)?branchById(r.branch).name:'';return r.bureau||bo||'사무국';};
     const ppl=[...by.keys()];   // 이번 달 시간외근무를 신청한 사람만
     const gO=[],tO=[];for(const k of [...ppl].sort((a,b)=>ordIdx(a)-ordIdx(b))){const g=grp(k),tm=R(k)?.team||'-';if(!gO.includes(g))gO.push(g);if(!tO.includes(g+'|'+tm))tO.push(g+'|'+tm);}
@@ -2818,6 +2818,10 @@ const CONDOL=[['축의금','결혼','본인',500000],['축의금','결혼','자�
   ['조위금','사망','본인','1개월분 급여'],['조위금','사망','배우자','1개월분 급여의 50%'],['조위금','사망','자녀','1개월분 급여의 50%'],['조위금','사망','부모(본인·배우자)',300000],['조위금','사망','조부모(본인·배우자)',200000]];
 const condolLabel=c=>`${c[1]} - ${c[2]}`;
 const DUTY=[{k:'평일',t:'18시~익일 08시',v:60000},{k:'토요일',t:'14시~익일 09시',v:90000},{k:'휴일',t:'09시~익일 09시',v:120000}];
+// 시간외: 휴일·휴무일(토·일) 하루 출장은 8시간으로 인정. 평일 공휴일은 사유에 "휴일 출장"
+const otTrip8=x=>!!x&&!!x.day&&/출장/.test(String(x.reason||''))&&(/휴일|공휴|휴무/.test(String(x.reason||''))||[0,6].includes(parse(x.day).getDay()));
+function otFill(x,tr){if(otTrip8(x)&&!x.from&&!x.to){x.from='09:00';x.to='18:00';(tr._re||[]).forEach(f=>f());}}
+const otHours=x=>otTrip8(x)?8:hoursOf(x.from,x.to);
 const dutyByDay=date=>{if(!date)return '평일';const w=parse(date).getDay();return w===0?'휴일':w===6?'토요일':'평일';};
 const ALLOW_RATE=(kind,date,duty)=>{if(kind==='가정간호')return 40000;if(kind==='당직'){const o=DUTY.find(x=>x.k===(duty||dutyByDay(date)));return o?o.v:60000;}return 0;};
 function allowTimeLine(x){if(x.kind==='행사지원'){if(x.time&&Number(x.hours)>0)return `${x.time} (${x.hours}시간)`;return Number(x.hours)>0?`(${x.hours}시간)`:'';}if(x.kind==='당직')return x.time||'';return '';}
@@ -3017,18 +3021,18 @@ const FORMS={
     init:d=>{const t=new Date();d.month=`${t.getFullYear()}-${pad(t.getMonth()+1)}`;d.rows=[{}];d.account='';},
     title:d=>`시간외근무신청 (${d.month?d.month.replace('-','년 ')+'월':''}) ${nameK(d.author)}`,
     check:d=>!(d.rows||[]).some(x=>x.day)?'근무일을 넣어 주세요.':null,
-    edit(d,form){const tot=h('b',{class:'total'}),per=h('span',{class:'small muted'});const upd=()=>{tot.textContent=sumBy(d.rows,x=>hoursOf(x.from,x.to))+'시간';per.textContent='대상 기간 '+prevMonthPeriod(d.month);};
+    edit(d,form){const tot=h('b',{class:'total'}),per=h('span',{class:'small muted'});const upd=()=>{tot.textContent=sumBy(d.rows,x=>otHours(x))+'시간';per.textContent='대상 기간 '+prevMonthPeriod(d.month);};
       form.append(h('label',{class:'f'},'지급 월',h('input',{type:'month',id:'e_month',value:d.month||'',oninput:e=>{d.month=e.target.value;upd();}}),per),textIn(d,'account','지급계좌 (선택)','f s4'),
-        h('datalist',{id:'otReasons'},['야간진료','방문진료','청구소견서 작성','행사 지원'].map(x=>h('option',{value:x}))),
-        rowsEditor(d,'rows',[{f:'reason',t:'사유',ph:'예: 야간진료',list:'otReasons',on:(x,tr)=>{if(String(x.reason||'').trim()==='야간진료'){x.place='서울의원';x.from='17:30';x.to='20:30';const pl=tr.querySelector('[data-f=place]');if(pl)pl.value=x.place;(tr._re||[]).forEach(f=>f());}}},{f:'day',t:'근무일',type:'date',w:140},{f:'place',t:'근무장소',ph:'예: 서울의원',w:120},{f:'from',t:'시작',render:timeSel10('from')},{f:'to',t:'종료',render:timeSel10('to')},{t:'계(시간)',calc:x=>hoursOf(x.from,x.to)||''}],upd),
-        h('div',{class:'f s6',style:'align-items:flex-end'},h('span',{},'합계 ',tot)),h('p',{class:'muted small f s6',style:'margin:0'},'기간: 전월 20일 ~ 당월 19일까지 · 사유에 "야간진료"를 고르면 근무장소 서울의원, 17시 30분 ~ 20시 30분(3시간)이 자동으로 들어가요.'));upd();},
+        h('datalist',{id:'otReasons'},['야간진료','방문진료','청구소견서 작성','행사 지원','출장','휴일 출장'].map(x=>h('option',{value:x}))),
+        rowsEditor(d,'rows',[{f:'reason',t:'사유',ph:'예: 야간진료',list:'otReasons',on:(x,tr)=>{if(String(x.reason||'').trim()==='야간진료'){x.place='서울의원';x.from='17:30';x.to='20:30';const pl=tr.querySelector('[data-f=place]');if(pl)pl.value=x.place;(tr._re||[]).forEach(f=>f());}otFill(x,tr);}},{f:'day',t:'근무일',type:'date',w:140,on:(x,tr)=>otFill(x,tr)},{f:'place',t:'근무장소',ph:'예: 서울의원',w:120},{f:'from',t:'시작',render:timeSel10('from')},{f:'to',t:'종료',render:timeSel10('to')},{t:'계(시간)',calc:x=>otHours(x)||''}],upd),
+        h('div',{class:'f s6',style:'align-items:flex-end'},h('span',{},'합계 ',tot)),h('p',{class:'muted small f s6',style:'margin:0'},'기간: 전월 20일 ~ 당월 19일까지 · 사유에 "야간진료"를 고르면 근무장소 서울의원, 17시 30분 ~ 20시 30분(3시간)이 자동으로 들어가요. 토·일요일에 사유를 "출장"으로 쓰면 하루 8시간으로 계산해요 (평일 공휴일은 "휴일 출장").'));upd();},
     paper:d=>{const rows=(d.rows||[]).filter(x=>x.day);return formPaper(d,'시 간 외 근 무 신 청 서',[
       kvTable([['부    서',d.team||R(d.author)?.team||''],['성    명',nameK(d.author)],['기    간',prevMonthPeriod(d.month)]],24),
       h('table',{class:'items',style:'margin-top:3mm'},h('colgroup',{},['10mm','','26mm','28mm','30mm','16mm'].map(w=>h('col',w?{style:'width:'+w}:{}))),
         h('tr',{},h('th',{rowspan:rows.length+Math.max(0,8-rows.length)+2,style:'writing-mode:vertical-rl;letter-spacing:.3em'},'시간외근무내용'),['사 유','근무일','근무장소','근무시간','계'].map(t=>h('th',{},t))),
-        rows.map(x=>h('tr',{},h('td',{},x.reason||''),h('td',{class:'c'},fmtDay(x.day)),h('td',{class:'c'},x.place||''),h('td',{class:'c'},x.from&&x.to?`${x.from}~${x.to}`:''),h('td',{class:'r'},hoursOf(x.from,x.to)?hoursOf(x.from,x.to)+'시간':''))),
+        rows.map(x=>h('tr',{},h('td',{},x.reason||''),h('td',{class:'c'},fmtDay(x.day)),h('td',{class:'c'},x.place||''),h('td',{class:'c'},otTrip8(x)?'1일 출장':x.from&&x.to?`${x.from}~${x.to}`:''),h('td',{class:'r'},otHours(x)?otHours(x)+'시간':''))),
         Array.from({length:Math.max(0,8-rows.length)},()=>h('tr',{},[0,1,2,3,4].map(()=>h('td',{style:'height:6.5mm'})))),
-        h('tr',{},h('th',{colspan:4},'합  계'),h('td',{class:'r',style:'font-weight:700'},sumBy(rows,x=>hoursOf(x.from,x.to))+'시간'))),
+        h('tr',{},h('th',{colspan:4},'합  계'),h('td',{class:'r',style:'font-weight:700'},sumBy(rows,x=>otHours(x))+'시간'))),
       d.account?smallNote(' * 지급계좌 : '+d.account):null,signLine(d,'신청인')]);}},
 
   allow:{label:'가정간호방문·당직·행사지원수당 신청서',short:'수당(월간)',desc:'가정간호 4만원, 당직 평일 6만·토 9만·휴일 12만, 행사지원 시간당 자동 · 팀원 팀장 전결, 팀장 이상 상무 전결',lv:d=>lvl(d.author)>=1?3:1,sig:['month','rows','account','memo'],amount:d=>sumBy(d.rows,x=>x.amount),
