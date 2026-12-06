@@ -699,7 +699,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.03-8</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.07-1</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -1150,7 +1150,12 @@ const INF_DAYS=6;   // 남녀고용평등법 제18조의3: 연 6일 이내
 const infPaid=d=>(d||TODAY)>='2026-11-27'?4:2;   // 최초 유급일수: 2026.11.27 시행 개정(법률 제21700호)으로 2일→4일. 시행 전 사용분도 최초 4일 산정에 포함(부칙 제2조)
 const isInf=r=>r.sub==='infert'||!!r.pv;
 const canSeePv=r=>!r.uid||r.uid===S.me||S.isAdmin||(ev(r).steps||[]).some(st=>typeof st==='string'?fits(posAt(S.me,TODAY),st)&&scopeOK(st,r.uid,S.me):idEq(S.me,st.p));
-const tLabel=r=>isInf(r)&&canSeePv(r)?'특별휴가(난임치료)':(TYPES[r.type]?.label||'휴가');
+const tLabel=r=>isInf(r)?(canSeePv(r)?'난임휴가':'휴가'):(TYPES[r.type]?.label||'휴가');
+/* 공용 화면(팀 캘린더·월별 현황·현황 메일 등)에서 난임치료휴가는 누구에게나 그냥 '휴가'로 보여요.
+   본인·결재자·관리자에게는 사유 자리에 '난임휴가'가 보여요. */
+const pubKey=r=>isInf(r)?'gen':r.type;
+const pubLbl=r=>isInf(r)?'휴가':(TYPES[r.type]?.label||'');
+const infWhy=r=>isInf(r)&&canSeePv(r)?'난임휴가':'';
 const infUsed=(u,fy)=>reqsOf(u).filter(r=>r.sub==='infert'&&fyOf(r.start)===fy&&ev({...r,uid:u}).status!=='rejected').reduce((a,r)=>a+r.hours,0);
 const UNITS={day:'종일',am:'오전 반일',pm:'오후 반일',hour:'시간'};
 const STATUS={pending:'결재 중',approved:'승인',rejected:'반려'};
@@ -1747,7 +1752,7 @@ function updateSummary(){
     if(over>0&&b.advCap) parts.push(h('span',{style:'color:var(--warn);font-weight:600'},`  다음연도 연차 ${fmtH(over)} 미리 사용 (복무규정 제36조③, 한도 ${fmtH(b.advCap)})`));}
   if(f.sub==='infert'){const used=f.start?infUsed(S.me,fyOf(f.start)):0,hpd=HPD();
     const pc=infPaid(f.start)*hpd, paid=Math.min(f.hours||0,Math.max(0,pc-used)), unpaid=Math.max(0,(f.hours||0)-paid);
-    parts.push(h('div',{class:'small',style:'color:var(--accent);margin:4px 0'},`난임치료휴가 올해 사용 ${fmtH(used)} / ${INF_DAYS}일 (최초 ${infPaid(f.start)}일 유급, 그 뒤는 무급)`+(f.hours?` · 이번 신청: 유급 ${fmtH(paid)}${unpaid?`, 무급 ${fmtH(unpaid)}`:''}`:'')+`. 다른 직원에게는 '특별휴가'로만 보이고, 사유는 결재자에게도 보이지 않아요(본인·관리자만).`));}
+    parts.push(h('div',{class:'small',style:'color:var(--accent);margin:4px 0'},`난임치료휴가 올해 사용 ${fmtH(used)} / ${INF_DAYS}일 (최초 ${infPaid(f.start)}일 유급, 그 뒤는 무급)`+(f.hours?` · 이번 신청: 유급 ${fmtH(paid)}${unpaid?`, 무급 ${fmtH(unpaid)}`:''}`:'')+`. 팀 캘린더·현황 메일 등에서는 그냥 '휴가'로만 보이고, 본인·결재자·관리자에게만 '난임휴가'로 보여요. 적은 사유는 본인·관리자만 봐요.`));}
   const ch=stepsFor(S.me,f.type);
   parts.push(h('span',{},'  결재선 ',h('b',{},ch.length?ch.map(stepLabel).join(' › '):'없음 (바로 승인)')));
   box.append(...parts);
@@ -1810,7 +1815,7 @@ async function submitReq(ev0){
     await writeLeaves(S.me,d=>d.requests.push(r));
     if(f.type==='official'){S.oFiles=[];renderOFiles();$('oText').value='';}
     msg.textContent=steps.length?`신청했어요. ${stepLabel(steps[0])} 결재를 기다려요.`:'신청했어요. 결재선이 없어 바로 승인됐어요.';msg.className='msg good';
-    showNotify('reqNotify',recipientsAt({...r,uid:S.me},0),`[휴가 결재 요청] ${nameOf(S.me)} ${TYPES[r.type].label}`,`${nameOf(S.me)}님이 ${tLabel(r)}를 신청했어요.\n기간: ${periodText(r)}${r.reason?`\n사유: ${r.reason}`:''}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
+    showNotify('reqNotify',recipientsAt({...r,uid:S.me},0),`[휴가 결재 요청] ${nameOf(S.me)} ${pubLbl(r)}`,`${nameOf(S.me)}님이 ${tLabel(r)}를 신청했어요.\n기간: ${periodText(r)}${r.reason?`\n사유: ${r.reason}`:''}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
     $('fReason').value='';
   }catch(e){writeErr(e,msg);}
   finally{$('submitBtn').disabled=S.readOnly;}
@@ -2071,8 +2076,8 @@ function renderInbox(){
 }
 
 /* ---------- 화면: 팀 캘린더 ---------- */
-const TCODE={annual:'연',comp:'대',hctrip:'가',trip:'출',official:'공',special:'특',absence:'휴',sick:'병'};
-const TCOLOR={annual:'var(--accent)',comp:'#7A5CC8',hctrip:'#B4590C',trip:'var(--warn)',special:'#2B8A8A',absence:'#6B7280',sick:'var(--bad)',official:'var(--ok)'};
+const TCODE={gen:'휴',annual:'연',comp:'대',hctrip:'가',trip:'출',official:'공',special:'특',absence:'휴',sick:'병'};
+const TCOLOR={gen:'#3D7DB8',annual:'var(--accent)',comp:'#7A5CC8',hctrip:'#B4590C',trip:'var(--warn)',special:'#2B8A8A',absence:'#6B7280',sick:'var(--bad)',official:'var(--ok)'};
 function staffRows(){
   const roster=C().roster||{}, rows=[], linked=new Set();
   for(const [k,x] of Object.entries(roster)){
@@ -2122,9 +2127,9 @@ function renderWeek(){
         for(const r of on(x,s)){
           const pend=ev(r).status==='pending';
           const unit=r.unit==='am'?'오전':r.unit==='pm'?'오후':r.unit==='hour'?`${r.time} ${r.hours}시간`:'';
-          const why=canSeeReason(r)?(r.detail?[r.detail.kind,r.detail.text].filter(Boolean).join(' · '):r.reason):'';
-          td.append(h('div',{class:'card'+(pend?' pend':''),style:`--t:${TCOLOR[r.type]||'var(--accent)'}`,title:(pend?'결재 중 · ':'')+(TYPES[r.type]?.label||'')+(unit?' '+unit:'')+(why?' · '+why:'')},
-            h('b',{},(TYPES[r.type]?.label||'')+(unit?' '+unit:''),pend?h('span',{class:'muted',style:'display:inline;font-weight:400'},' · 결재 중'):null),why?h('span',{class:'muted wy'},why):null));
+          const why=isInf(r)?infWhy(r):canSeeReason(r)?(r.detail?[r.detail.kind,r.detail.text].filter(Boolean).join(' · '):r.reason):'';
+          td.append(h('div',{class:'card'+(pend?' pend':''),style:`--t:${TCOLOR[pubKey(r)]||'var(--accent)'}`,title:(pend?'결재 중 · ':'')+pubLbl(r)+(unit?' '+unit:'')+(why?' · '+why:'')},
+            h('b',{},pubLbl(r)+(unit?' '+unit:''),pend?h('span',{class:'muted',style:'display:inline;font-weight:400'},' · 결재 중'):null),why?h('span',{class:'muted wy'},why):null));
         }
         tr.append(td);
       }
@@ -2136,7 +2141,7 @@ function renderWeek(){
   const stat=s=>{let lv=0,tr=0,abs=0,act=0;for(const x of all){if(!activeOn(x,s))continue;act++;let a=0,b=0;for(const r of on(x,s)){const hh=hoursOn(r,s);if(isTrip(r))b+=hh;else a+=hh;}if(a)lv++;if(b)tr++;if(a+b>=HPD())abs++;}return {lv,tr,work:act-abs};};
   const ft=h('tfoot'); for(const [label,k] of [['휴가','lv'],['출장','tr'],['근무','work']]) ft.append(h('tr',{},h('td',{class:'nm'},label),...days.map(s=>h('td',{},isOff(s)?'':(v=>k!=='work'&&!v?'':String(v))(stat(s)[k])))));
   tbl.append(ft);
-  $('wkLegend').replaceChildren(...Object.entries(TCODE).filter(([k])=>!TYPES[k].noCal).map(([k])=>h('span',{class:'tag',style:`--t:${TCOLOR[k]}`},TYPES[k].label)),h('span',{},'점선: 결재 중'),h('span',{},S.isAdmin?'관리자는 모든 사유가 보여요':'사유는 본인·결재자·관리자에게만 보여요'));
+  $('wkLegend').replaceChildren(...Object.entries(TCODE).filter(([k])=>k==='gen'||!TYPES[k].noCal).map(([k])=>h('span',{class:'tag',style:`--t:${TCOLOR[k]}`},TYPES[k]?.label||'휴가')),h('span',{},'점선: 결재 중'),h('span',{},S.isAdmin?'관리자는 모든 사유가 보여요':'사유는 본인·결재자·관리자에게만 보여요'));
 }
 function renderCal(){
   const y=S.calY,m=S.calM; $('calTitle').textContent=`${y}년 ${m+1}월`;
@@ -2176,7 +2181,7 @@ function renderCal(){
         if(o.length){
           const main=o.sort((a,b)=>b.h-a.h)[0], r=main.r, sum=o.reduce((a,b)=>a+b.h,0), pend=o.some(z=>ev(z.r).status==='pending');
           for(const z of o) if(!isTrip(z.r)) tot+=z.h;
-          cell.append(h('span',{class:'lv'+(pend?' pend':sum<HPD()?' part':''),style:`--t:${TCOLOR[r.type]}`,title:o.map(z=>`${TYPES[z.r.type].label} ${unitText(z.r)}${ev(z.r).status==='pending'?' (결재 중)':''}`).join(', ')},TCODE[r.type]||'·'));
+          cell.append(h('span',{class:'lv'+(pend?' pend':sum<HPD()?' part':''),style:`--t:${TCOLOR[pubKey(r)]}`,title:o.map(z=>`${pubLbl(z.r)}${infWhy(z.r)?'('+infWhy(z.r)+')':''} ${unitText(z.r)}${ev(z.r).status==='pending'?' (결재 중)':''}`).join(', ')},TCODE[pubKey(r)]||'·'));
         }
         tr.append(cell);
       }
@@ -2201,11 +2206,11 @@ function renderCal(){
     isOff(s)?h('span',{class:'muted'},hn?`${hn} · 휴일`:'주말'):[h('span',{class:'num'},'재직',h('strong',{},st.act)),h('span',{class:'num'},'근무',h('strong',{},st.work)),h('span',{class:'num'},'휴가',h('strong',{},st.lv)),h('span',{class:'num'},'출장',h('strong',{},st.tr))]));
   if(!isOff(s)){
     const who=h('div',{class:'who'});
-    for(const x of rows){if(!activeOn(x,s))continue;for(const z of on(x,s)) who.append(h('span',{class:'tag'+(ev(z.r).status==='pending'?' pend':''),style:`--t:${TCOLOR[z.r.type]}`},`${x.name} ${TYPES[z.r.type].label}${z.r.unit==='day'?'':' '+unitText(z.r)}`));}
+    for(const x of rows){if(!activeOn(x,s))continue;for(const z of on(x,s)) who.append(h('span',{class:'tag'+(ev(z.r).status==='pending'?' pend':''),style:`--t:${TCOLOR[pubKey(z.r)]}`},`${x.name} ${pubLbl(z.r)}${z.r.unit==='day'?'':' '+unitText(z.r)}`));}
     if(!who.childNodes.length) who.append(h('span',{class:'muted small'},'휴가·출장자가 없어요.'));
     box.append(who);
   }
-  const lg=$('sgLegend'); lg.replaceChildren(...Object.entries(TCODE).filter(([k])=>!TYPES[k].noCal).map(([k,c])=>h('span',{},h('span',{class:'tag',style:`--t:${TCOLOR[k]};padding:0 6px;margin-right:4px`},c),TYPES[k].label)),
+  const lg=$('sgLegend'); lg.replaceChildren(...Object.entries(TCODE).filter(([k])=>k==='gen'||!TYPES[k].noCal).map(([k,c])=>h('span',{},h('span',{class:'tag',style:`--t:${TCOLOR[k]};padding:0 6px;margin-right:4px`},c),TYPES[k]?.label||'휴가')),
     h('span',{},'테두리만: 반일·시간'),h('span',{},'점선: 결재 중'),h('span',{},'날짜를 누르면 그날 현황을 보여 줘요'));
 }
 $('grantForm').addEventListener('submit',async e=>{
@@ -2576,7 +2581,7 @@ function buildExport(){
       for(const r of reqsOf(u).filter(z=>!z.imported)){
         const st=ev({...r,uid:u}).status;
         if(st==='approved'){const c={...r,steps:[],imported:true};delete c.files;delete c.sig;x.hist.push(c);}
-        else if(st==='pending') pend.push(`${x.name} ${r.start} ${TYPES[r.type]?.label||''}`);
+        else if(st==='pending') pend.push(`${x.name} ${r.start} ${pubLbl(r)}`);
       }
       for(const it of (S.comp[u]?.items||[])) x.hist.push({id:'c'+it.id,type:'compgrant',unit:'grant',start:it.date,end:it.date,hours:it.hours,reason:it.memo||'관리자 부여',steps:[],imported:true});
       delete x.uid;
@@ -2678,7 +2683,7 @@ async function runSyncDays(){
       for(let d=r.start<from?from:r.start;d<=(r.end||r.start)&&d<=to;d=addDays(d,1)){
         if(!hoursOn(r,d)) continue;
         const unit=r.unit==='am'?'오전':r.unit==='pm'?'오후':r.unit==='hour'?`${r.time} ${r.hours}시간`:(isOff(d)?'오전(토요)':'종일');
-        const stl=st==='pending'?'결재 중':'승인', k=TYPES[r.type]?.label||'';
+        const stl=st==='pending'?'결재 중':'승인', k=pubLbl(r);
         const data={d,n:name,t:team,k,u:unit,s:stl,trip:isTrip(r)?1:0,o:String(oi(r.uid)).padStart(3,'0')+name,
           row:`<tr><td>${esc(team)}</td><td>${esc(name)}</td><td>${esc(k)}</td><td>${esc(unit)}</td><td>${esc(stl)}</td></tr>`};
         want.set(`${d}|${r.id}`,JSON.stringify(data));
@@ -2801,7 +2806,7 @@ function renderMonth(){
       const hrs=hoursOn(r,s); if(!hrs) continue;
       const p=PS[r.uid], pend=ev(r).status==='pending';
       const unit=r.unit==='day'?'':r.unit==='hour'?` ${r.time} ${r.hours}h`:` ${UNITS[r.unit].replace(' 반일','')}`;
-      cell.append(h('div',{class:'chip'+(pend?' pend':'')+(isTrip(r)?' trip':''),style:p?`--c:${p.color}`:'',title:`${nameOf(r.uid)} · ${TYPES[r.type]?.label}${unit}${pend?' (결재 중)':''}`},`${nameOf(r.uid)} ${TYPES[r.type]?.label}${unit}`));
+      cell.append(h('div',{class:'chip'+(pend?' pend':'')+(isTrip(r)?' trip':''),style:p?`--c:${p.color}`:'',title:`${nameOf(r.uid)} · ${pubLbl(r)}${infWhy(r)?' ('+infWhy(r)+')':''}${unit}${pend?' (결재 중)':''}`},`${nameOf(r.uid)} ${pubLbl(r)}${unit}`));
     }
     cal.append(cell);
   }
