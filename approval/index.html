@@ -423,6 +423,16 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
     if(u){try{r=await fetch(u);if(!r.ok)r=null;}catch{r=null;}}
     if(!r){r=await fetch(`${G}/drives/${drive}/items/${id}/content`,{headers:{Authorization:'Bearer '+await token()}});if(!r.ok){const e=new Error('scan '+r.status);e.status=r.status;throw e;}}
     return SCANURL[k]=URL.createObjectURL(await r.blob());};
+  // 휴가관리 명단(Leave_Config 'main')을 읽기만 한다 — 휴가관리 데이터는 고치지 않음
+  window.__leaveConfig=async()=>{await ready;
+    const ls=await gx('GET',`/sites/${SITE}/lists?$select=id,displayName&$top=500`);const L=(ls.value||[]).find(l=>l.displayName==='Leave_Config');
+    if(!L){const e=new Error('휴가관리 설정 목록(Leave_Config)을 찾지 못했어요');e.status=404;throw e;}
+    const out=[];let url=`/sites/${SITE}/lists/${L.id}/items?$expand=fields($select=Title,Data)&$top=999`;
+    while(url){const j=await gx('GET',url);out.push(...(j.value||[]));url=j['@odata.nextLink']||null;}
+    const it=out.find(x=>x.fields&&x.fields.Title==='main');if(!it)return null;
+    let raw=it.fields.Data||'';if(raw.charCodeAt(0)===1){const m=raw.match(/^\u0001(\d+)\u0001/);const n=Number(m[1]);raw=raw.slice(m[0].length);
+      for(let i=1;i<n;i++){const q=out.find(x=>x.fields&&x.fields.Title===`main#${i}`);if(!q)throw new Error('휴가관리 설정 조각이 빠져 있어요');raw+=q.fields.Data||'';}}
+    return JSON.parse(raw);};
   window.__setAdmins=list=>{ADMINS=[...new Set([...SEED,...list.map(lower)])];};
   window.__diag=()=>({me:ME,admins:ADMINS,site:SITE,lists:LIDS,cache:cache.size,subs:subs.size,queue:RQ.wait.length,paused:Math.max(0,RQ.pauseUntil-Date.now())});
   window.__clearLocal=async()=>{try{localStorage.removeItem('eaBoot:'+lower(ACC.username));IDB.db&&IDB.db.close();if(IDB.name)indexedDB.deleteDatabase(IDB.name);}catch(e){}};
@@ -712,7 +722,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.07 (v76)';
+const APP_VER='2026.12.07 (v77)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -2702,11 +2712,56 @@ function mailAfterDecide(d,e,v,hu,note){
   const to=[d.author].filter(k=>k&&k!==myKey());   // 신청인(기안자)에게만
   if(to.length)mailKeys(to,'결재 완료',d,PRINT_KINDS.includes(d.kind)?`${nameK(d.author)}님, 신청하신 ${KINDS[d.kind]?.label||'문서'}의 결재가 모두 끝났어요. 결재문서를 출력(인쇄 또는 PDF)해서 회계팀에 전달해 주세요.`:FORMS[d.kind]?`${nameK(d.author)}님, 신청하신 ${KINDS[d.kind]?.label||'문서'}의 결재가 모두 끝났어요. 따로 출력해서 제출하지 않아도 돼요.`:'');}
 function perfLine(){const p=S.perf||{};if(!p.first)return null;return h('p',{class:'small muted',style:'margin:0 0 10px'},`로딩 진단 · 처음 화면까지 ${(p.first/1000).toFixed(1)}초 · 불러온 문서 ${p.n}건 (문서 풀기 ${(p.ingest/1000).toFixed(1)}초) · 이관 문서 ${p.lazyN||0}건은 열 때 풀어요 · 버전 ${APP_VER}`);}
+/* ---------- 휴가관리 명단을 원본으로 전자결재 명단 맞추기 (2단계) ---------- */
+function leavePeople(cfg){const R0=cfg.roster||{},PP=cfg.people||{},T=TODAY(),ig=new Set(cfg.ignore||[]),out=[];
+  for(const [k,x] of Object.entries(R0)){const u=x.uid||k;if(ig.has(u)||ig.has(k))continue;const p={...x,...(PP[k]||{}),...(PP[u]||{})};
+    let pos=p.pos||'담당';if(Array.isArray(p.posLog)&&p.posLog.length){pos=p.posLog[0].pos;for(const e of p.posLog)if(e.since<=T)pos=e.pos;}
+    out.push({lk:k,name:String(p.name||x.name||'').trim(),email:String(x.email||p.email||(String(u).includes('@')?u:'')).trim().toLowerCase(),pos:pos||'담당',bureau:String(p.bureau||'').trim(),team:String(p.team||'').trim(),left:!!p.retired||(!!p.end&&p.end<T)});}
+  return out.filter(x=>x.name);}
+function leaveDiff(cfg){const ER=C().roster,ppl=leavePeople(cfg),used=new Set(),rows=[];
+  const posOk=p=>C().positions.some(x=>x.name===p)||(cfg.positions||[]).some(x=>x.name===p);
+  for(const x of ppl){let ek=ER[x.lk]?x.lk:Object.keys(ER).find(k=>x.email&&(String(ER[k].email||'').toLowerCase()===x.email||String(ER[k].uid||'').toLowerCase()===x.email))||Object.keys(ER).find(k=>squash(ER[k].name)===squash(x.name))||null;
+    if(ek&&used.has(ek))ek=null;if(ek)used.add(ek);
+    const pos=posOk(x.pos)?x.pos:(POS_ALIAS[x.pos]||x.pos);
+    if(!ek){if(!x.left)rows.push({type:'추가',key:x.lk,x:{...x,pos},ch:[`${pos}${x.bureau?' · '+x.bureau:''}${x.team?' · '+x.team:''}`]});continue;}
+    const r=ER[ek],ch=[];
+    if((r.pos||'담당')!==pos)ch.push(`직위 ${r.pos||'담당'} → ${pos}`);
+    if((r.bureau||'')!==x.bureau)ch.push(`국 ${r.bureau||'(없음)'} → ${x.bureau||'(없음)'}`);
+    if((r.team||'')!==x.team)ch.push(`팀 ${r.team||'(없음)'} → ${x.team||'(없음)'}`);
+    if(x.email&&String(r.email||'').toLowerCase()!==x.email)ch.push(`이메일 ${r.email||'(없음)'} → ${x.email}`);
+    if(x.left&&!r.left)ch.push('퇴사 처리');if(!x.left&&r.left)ch.push('재직으로 되돌림');
+    if(ch.length)rows.push({type:x.left&&!r.left?'퇴사':'변경',key:ek,x:{...x,pos},ch});}
+  const only=Object.keys(ER).filter(k=>!used.has(k)&&!ER[k].left&&!rows.some(r=>r.key===k));
+  const badPos=[...new Set(rows.map(r=>r.x.pos).filter(p=>!C().positions.some(x=>x.name===p)&&!(cfg.positions||[]).some(x=>x.name===p)))];
+  return {rows,only,badPos,total:ppl.length};}
+function leaveSyncPanel(){const st=S.lvSync||(S.lvSync={pick:{}});const sm=h('div',{class:'msg'}),box=h('div',{});
+  const load=async()=>{st.loading=true;sm.textContent='휴가관리 명단을 읽는 중…';sm.className='msg';
+    try{st.cfg=await window.__leaveConfig();st.at=Date.now();st.pick={};st.loading=false;render(true);}
+    catch(e){console.error(e);st.loading=false;sm.textContent='휴가관리 명단을 읽지 못했어요. '+(e.status===403?'khf 사이트 권한을 확인해 주세요.':(e.message||''));sm.className='msg err';}};
+  const sec=h('section',{class:'panel'},h('div',{class:'row between',style:'margin-bottom:6px'},h('h2',{style:'margin:0'},'휴가관리 명단과 맞추기'),
+      h('div',{class:'row'},sm,h('button',{class:'btn ghost sm',type:'button',disabled:!!st.loading,onclick:load},st.cfg?'다시 불러오기':'불러와 비교'))),
+    h('p',{class:'muted small',style:'margin:0 0 8px'},'직원 명단의 원본은 휴가관리예요. 입사·퇴사·직위·팀은 휴가관리에서 고치고, 여기서 바뀐 내용을 확인해 반영하세요. 휴가관리 데이터는 읽기만 하고 고치지 않아요.'+(C().leaveSyncAt?` (마지막 반영 ${new Date(C().leaveSyncAt).toLocaleString('ko-KR')})`:'')),box);
+  if(!st.cfg){if(!st.loading&&!st.tried){st.tried=true;setTimeout(load);}box.append(h('p',{class:'muted small'},'불러오는 중…'));return sec;}
+  const D=leaveDiff(st.cfg);const on=r=>st.pick[r.type+r.key]!==false;
+  if(!D.rows.length)box.append(h('p',{class:'empty'},`휴가관리 명단(${D.total}명)과 같아요. 바꿀 내용이 없어요.`));
+  else{const am=h('div',{class:'msg'});
+    box.append(h('div',{class:'tbl'},h('table',{class:'t'},h('tr',{},h('th',{},h('input',{type:'checkbox','aria-label':'모두 고르기',checked:D.rows.every(on),onchange:e=>{for(const r of D.rows)st.pick[r.type+r.key]=e.target.checked;render(true);}})),['구분','이름','바뀌는 내용'].map(x=>h('th',{},x))),
+      D.rows.map(r=>h('tr',{},h('td',{},h('input',{type:'checkbox',checked:on(r),onchange:e=>{st.pick[r.type+r.key]=e.target.checked;render(true);}})),h('td',{class:'nw'},h('span',{class:'stamp',style:r.type==='퇴사'?'color:var(--bad)':r.type==='추가'?'color:var(--good,#2e6b3f)':''},r.type)),h('td',{class:'nw'},r.x.name),h('td',{class:'small'},r.ch.join(' · ')))))),
+      D.badPos.length?h('p',{class:'small',style:'color:var(--bad)'},`전자결재에 없는 직위: ${D.badPos.join(', ')} (휴가관리 직위 설정을 함께 가져와요)`):null,
+      h('div',{class:'row between',style:'margin-top:8px'},am,h('button',{class:'btn sm',type:'button',disabled:S.readOnly||!D.rows.some(on),onclick:async()=>{const sel=D.rows.filter(on);
+        try{await writeConfig(c=>{c.roster=c.roster||{};
+          if(Array.isArray(st.cfg.positions)&&st.cfg.positions.length){const have=new Set((c.positions&&c.positions.length?c.positions:C().positions).map(p=>p.name));const base=c.positions&&c.positions.length?c.positions:clone(C().positions);for(const p of st.cfg.positions)if(!have.has(p.name))base.push({name:p.name,level:Number(p.level)||0,only:!!p.only});c.positions=base;}
+          for(const r of sel){const prev=c.roster[r.key]||{},x=r.x;c.roster[r.key]={...prev,name:x.name,pos:x.pos,bureau:x.bureau,team:x.team,...(x.email?{email:x.email}:{})};if(x.left)c.roster[r.key].left=true;else delete c.roster[r.key].left;}
+          c.leaveSyncAt=Date.now();});
+          st.pick={};am.textContent=`${sel.length}건을 반영했어요.`;am.className='msg good';}catch(e){writeErr(e,am);}}},`고른 ${D.rows.filter(on).length}건 반영`)));}
+  if(D.only.length)box.append(h('p',{class:'small muted',style:'margin:8px 0 0'},`휴가관리 명단에 없는 사람 (그대로 둠): ${D.only.map(nameK).join(', ')}`));
+  return sec;}
 function adminStaff(v){{const pl=perfLine();if(pl)v.append(pl);}
   if(window.__isM365){const am=h('div',{class:'msg'});let val=(C().admins||[]).join(', ');
     v.append(h('section',{class:'panel'},h('h2',{},'관리자와 알림 메일'),h('p',{class:'muted small',style:'margin-top:-6px'},'관리자는 khf 사이트 소유자 그룹에도 들어 있어야 설정을 저장할 수 있어요. 메일 주소를 쉼표로 구분해 적어 주세요.'),
       h('div',{class:'row'},h('input',{value:val,style:'flex:1;min-width:260px',oninput:e=>val=e.target.value}),h('button',{class:'btn sm',type:'button',disabled:S.readOnly,onclick:()=>{const l=[...new Set(val.split(/[,\s]+/).map(x=>x.trim().toLowerCase()).filter(x=>/@/.test(x)))];if(!l.length){am.textContent='관리자를 한 명 이상 적어 주세요.';am.className='msg err';return;}writeConfig(c=>{c.admins=l;}).then(()=>{am.textContent='저장했어요.';am.className='msg good';}).catch(er=>writeErr(er,am));}},'저장'),am),
       h('label',{class:'row small',style:'gap:6px;margin-top:10px'},h('input',{type:'checkbox',checked:!C().mailOff,disabled:S.readOnly,onchange:e=>writeConfig(c=>{if(e.target.checked)delete c.mailOff;else c.mailOff=true;}).catch(writeErr)}),'결재 요청·반려·완료 때 알림 메일 보내기 (명단의 이메일로, 결재한 사람 이름으로 보내져요)')));}
+  if(window.__leaveConfig)v.append(leaveSyncPanel());
   const m=h('div',{class:'msg'});
   const importLeave=async file=>{try{const d=JSON.parse(await file.text());if(d.format!=='khf-leave-export'||!d.config?.roster)throw new Error('형식');
       await writeConfig(c=>{c.roster=c.roster||{};for(const [k,x] of Object.entries(d.config.roster)){const prev=c.roster[k]||{};c.roster[k]={name:x.name,email:x.email||'',pos:x.pos||'담당',bureau:x.bureau||'',team:x.team||'',...(prev.uid?{uid:prev.uid}:{})};if(x.end&&x.end<TODAY())c.roster[k].left=true;}
