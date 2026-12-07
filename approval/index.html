@@ -7,13 +7,14 @@
 </head><body>
 <script data-app="ea">
 /* ===== 업무포털 공통 상단 막대 (전자결재·휴가관리 같은 코드) =====
-   두 프로그램을 오가는 버튼과 결재 대기 건수를 보여 줍니다.
-   건수는 각 프로그램이 이 브라우저에 남긴 값(같은 주소라 공유)이라, 다른 쪽은 마지막으로 열었을 때 기준이에요. */
+   홈(한눈에 보기)·전자결재·휴가관리를 오가는 버튼과 결재 대기 건수를 보여 줍니다.
+   건수·요약은 각 프로그램이 이 브라우저에 남긴 값(같은 주소라 공유)이라, 다른 쪽은 마지막으로 열었을 때 기준이에요. */
 (function(){
   if(window.khfPortal)return;
   const me=document.currentScript,APP=(me&&me.dataset.app)||'ea',path=location.pathname;
   const i=path.indexOf('/approval/'),base=i>=0?path.slice(0,i+1):path.replace(/[^/]*$/,'');
-  const APPS=[['ea','전자결재',base+'approval/'],['leave','휴가관리',base]];
+  const APPS=[['home','홈',base+'approval/#home'],['ea','전자결재',base+'approval/#inbox'],['leave','휴가관리',base]];
+  let active=APP==='ea'&&location.hash==='#home'?'home':APP;
   const mail=()=>String((window.__khfMe&&window.__khfMe.email)||'').toLowerCase();
   const key=a=>'khfPortal:'+a+':'+mail();
   const read=a=>{try{const v=JSON.parse(localStorage.getItem(key(a))||'null');return v&&Date.now()-v.at<7*864e5?v:null;}catch(e){return null;}};
@@ -23,20 +24,23 @@
   #khfPortal a{color:#cfd8e3;text-decoration:none;padding:4px 12px;border-radius:7px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
   #khfPortal a:hover{background:#ffffff1a;color:#fff}#khfPortal a.on{background:#fff;color:#18222F;font-weight:700}
   #khfPortal .bd{background:#d93a30;color:#fff;border-radius:9px;font-size:11px;font-weight:700;padding:0 6px;line-height:17px;min-width:17px;text-align:center}
-  @media(max-width:520px){#khfPortal{padding:5px 8px}#khfPortal .pt{display:none}#khfPortal a{flex:1;justify-content:center}}
+  @media(max-width:520px){#khfPortal{padding:5px 8px}#khfPortal .pt{display:none}#khfPortal a{flex:1;justify-content:center;padding:4px 6px}}
   @media print{#khfPortal{display:none}}`;
   document.head.append(css);
   const bar=document.createElement('div');bar.id='khfPortal';bar.setAttribute('role','navigation');bar.setAttribute('aria-label','업무포털');
   const pt=document.createElement('span');pt.className='pt';pt.textContent='한국혈우재단 업무포털';bar.append(pt);
   const links={};
-  for(const [a,label,url] of APPS){const el=document.createElement('a');el.href=url;el.className=a===APP?'on':'';if(a===APP)el.setAttribute('aria-current','page');
+  for(const [a,label,url] of APPS){const el=document.createElement('a');el.href=url;
+    if(APP==='ea'&&a!=='leave')el.addEventListener('click',e=>{e.preventDefault();if(window.khfPortal.onNav)window.khfPortal.onNav(a);else location.hash=a==='home'?'#home':'#inbox';});
     el.append(label);const b=document.createElement('span');b.className='bd';b.hidden=true;el.append(b);links[a]={el,b};bar.append(el);}
-  const draw=()=>{for(const [a] of APPS){const v=read(a),L=links[a];if(!v||!v.n){L.b.hidden=true;L.el.title='';continue;}
-    L.b.hidden=false;L.b.textContent=v.n;L.el.title=`결재 대기 ${v.n}건`+(a===APP?'':` (${new Date(v.at).toLocaleString('ko-KR')} 기준)`);}};
+  const draw=()=>{for(const [a] of APPS){const L=links[a];L.el.className=a===active?'on':'';if(a===active)L.el.setAttribute('aria-current','page');else L.el.removeAttribute('aria-current');
+      const n=a==='home'?0:((read(a)||{}).n||0),v=read(a);if(!n){L.b.hidden=true;L.el.title='';continue;}
+      L.b.hidden=false;L.b.textContent=n;L.el.title=`결재 대기 ${n}건`+(a===APP?'':` (${new Date(v.at).toLocaleString('ko-KR')} 기준)`);}};
   const put=()=>{if(document.body&&!document.getElementById('khfPortal'))document.body.prepend(bar);draw();};
   if(document.body)put();else document.addEventListener('DOMContentLoaded',put);
   window.addEventListener('storage',e=>{if(String(e.key||'').startsWith('khfPortal:'))draw();});
-  window.khfPortal={mine(n){if(!mail())return;try{localStorage.setItem(key(APP),JSON.stringify({n:Number(n)||0,at:Date.now()}));}catch(e){}draw();},draw};
+  window.khfPortal={mine(n,extra){if(!mail())return;try{localStorage.setItem(key(APP),JSON.stringify({...(extra||{}),n:Number(n)||0,at:Date.now()}));}catch(e){}draw();},
+    read,setActive(a){if(a!==active){active=a;draw();}},draw,base};
 })();
 </script>
 <!-- ===== 재단 Microsoft 365 연결 정보 ===== -->
@@ -433,6 +437,17 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
     let raw=it.fields.Data||'';if(raw.charCodeAt(0)===1){const m=raw.match(/^\u0001(\d+)\u0001/);const n=Number(m[1]);raw=raw.slice(m[0].length);
       for(let i=1;i<n;i++){const q=out.find(x=>x.fields&&x.fields.Title===`main#${i}`);if(!q)throw new Error('휴가관리 설정 조각이 빠져 있어요');raw+=q.fields.Data||'';}}
     return JSON.parse(raw);};
+  // 휴가관리 일정(공용 캘린더·결재 기록·관리자 처리·설정)을 읽기만 한다 — 홈 화면 팀 캘린더용
+  window.__leaveData=async()=>{await ready;
+    const ls=await gx('GET',`/sites/${SITE}/lists?$select=id,displayName&$top=500`);const id=n=>((ls.value||[]).find(l=>l.displayName===n)||{}).id;
+    const all=async n=>{const lid=id(n);if(!lid)return [];const out=[];let url=`/sites/${SITE}/lists/${lid}/items?$expand=fields($select=Title,Data)&$top=999`;while(url){const j=await gx('GET',url);out.push(...(j.value||[]));url=j['@odata.nextLink']||null;}return out;};
+    const em=it=>String(it.createdBy?.user?.email||'').toLowerCase();
+    const parse=(items,it,title)=>{let raw=it.fields?.Data;if(raw==null||raw==='')return null;if(raw.charCodeAt(0)===1){const m=raw.match(/^\u0001(\d+)\u0001/);const n=Number(m[1]);raw=raw.slice(m[0].length);for(let i=1;i<n;i++){const q=items.find(x=>x.fields?.Title===`${title}#${i}`);if(!q)return null;raw+=q.fields.Data||'';}}try{return JSON.parse(raw);}catch{return null;}};
+    const [cfgI,calI,decI,ovI]=await Promise.all(['Leave_Config','Leave_Calendar','Leave_Decisions','Leave_Overrides'].map(all));
+    const cfgIt=cfgI.find(x=>x.fields?.Title==='main');const config=cfgIt?parse(cfgI,cfgIt,'main')||{}:{};const LADM=(config.admins||[]).map(x=>String(x).toLowerCase());
+    const docs=(items,self)=>{const m={};const titles=new Set(items.map(x=>x.fields?.Title).filter(x=>x&&!x.includes('#')));
+      for(const ti of titles){const its=items.filter(x=>x.fields?.Title===ti);let it=its[0];if(self){it=its.find(x=>em(x)===String(ti).toLowerCase())||its.find(x=>LADM.includes(em(x)));}if(!it)continue;const d=parse(items,it,ti);if(d!=null)m[ti]=d;}return m;};
+    return {config,cal:docs(calI,true),decisions:docs(decI,true),approvals:docs(ovI,false),at:Date.now()};};
   window.__setAdmins=list=>{ADMINS=[...new Set([...SEED,...list.map(lower)])];};
   window.__diag=()=>({me:ME,admins:ADMINS,site:SITE,lists:LIDS,cache:cache.size,subs:subs.size,queue:RQ.wait.length,paused:Math.max(0,RQ.pauseUntil-Date.now())});
   window.__clearLocal=async()=>{try{localStorage.removeItem('eaBoot:'+lower(ACC.username));IDB.db&&IDB.db.close();if(IDB.name)indexedDB.deleteDatabase(IDB.name);}catch(e){}};
@@ -564,6 +579,18 @@ table.t tr:last-child td{border-bottom:0}
 table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--bg)}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
+.hm-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.hm-k{background:var(--surface,#fff);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}.hm-k>span{color:var(--muted);font-size:12px}.hm-k>b{display:block;font-size:24px;margin:2px 0}.hm-k>small{color:var(--muted);font-size:12px;display:block}
+.hm-bar{height:8px;background:var(--bg);border-radius:6px;overflow:hidden;margin:4px 0}.hm-bar i{display:block;height:100%;background:#2E6B3F}
+.hm-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}.hm-grid>.panel{margin:0;min-width:0}
+.hm-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.hm-h h2{margin:0}.hm-h a{font-size:12px;color:var(--accent);text-decoration:none}
+.hm-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.hm-row:first-child{border-top:0}.hm-row.click{cursor:pointer}.hm-t{flex:1;min-width:0;word-break:keep-all}.hm-t small{display:block;color:var(--muted);font-size:12px}
+.hm-tag{font-size:11px;padding:1px 7px;border-radius:6px;font-weight:600;white-space:nowrap}.hm-tag.ea{background:var(--accent-soft);color:var(--accent)}.hm-tag.lv{background:#DDEFE2;color:#2E6B3F}
+.hm-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;font-size:12px}.hm-cal .hd{text-align:center;color:var(--muted)}.hm-cal .dc{border:1px solid var(--line);border-radius:6px;min-height:56px;padding:3px 4px;min-width:0}.hm-cal .dc.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.hm-cal .dn{color:var(--muted)}.hm-ev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden}.hm-ev span{display:block;font-size:10px;white-space:nowrap;overflow:hidden}.hm-row a.btn{text-decoration:none}
+.hm-ev{display:block;border-radius:4px;padding:1px 4px;margin-top:2px;font-size:11px;line-height:1.25;background:#DDEFE2;color:#2E6B3F}.hm-ev.trip{background:var(--warn-soft);color:var(--warn)}.hm-ev.pend{opacity:.55;border:1px dashed currentColor}.hm-more{font-size:10px;color:var(--muted)}
+@media(max-width:760px){.hm-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-grid{grid-template-columns:minmax(0,1fr)}.hm-k>b{font-size:20px}.hm-ev{font-size:10px;padding:1px 2px}}
+@media print{.hm-kpi,.hm-grid{display:none}}
 .badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
 .b-draft{background:var(--cell);color:var(--muted)}
 .b-pending{background:var(--warn-soft);color:var(--warn)}
@@ -722,7 +749,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.07 (v77)';
+const APP_VER='2026.12.08 (v80)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -871,7 +898,7 @@ function mondayOf(s){const d=parse(s);const w=(d.getDay()+6)%7;d.setDate(d.getDa
 /* ================= 상태 ================= */
 const S={db:null,user:null,assets:null,me:null,myName:'',isAdmin:false,readOnly:false,
   cfg:{},links:{},dec:{},docs:{},nos:{},wk:{},wkFor:null,mo:{},moFor:null,PS:{},
-  tab:'inbox',sub:{},edit:null,open:null,armed:null,ready:{cfg:false,docs:false}};
+  tab:'home',sub:{},edit:null,open:null,armed:null,ready:{cfg:false,docs:false}};
 const C=()=>{const c=S.cfg||{};return{...c,roster:c.roster||{},positions:Array.isArray(c.positions)&&c.positions.length?c.positions:DEF_POS,branches:Array.isArray(c.branches)&&c.branches.length?c.branches:DEF_BRANCHES,depts:Array.isArray(c.depts)&&c.depts.length?c.depts:DEF_DEPTS,org:{...DEF_ORG,...(c.org||{})},teamBranch:c.teamBranch||{},away:c.away||{},proxies:c.proxies||{},lines:c.lines||{}};};
 const R=k=>C().roster[k]||null;
 function rosterOrdered(){const all=Object.keys(C().roster),ord=(Array.isArray(S.cfg?.rosterOrder)?S.cfg.rosterOrder:[]).filter(k=>C().roster[k]);const seen=new Set(ord);
@@ -1468,12 +1495,12 @@ function replyNoOf(d){const r=Object.values(S.docs).filter(x=>x.kind==='out'&&x.
 function readersOf(d){return entriesFor(d.id).filter(e=>e.slot==='r').map(e=>({k:keyOfUid(e.uid),at:e.at})).filter(x=>x.k);}
 
 /* ================= 화면 ================= */
-const TABS=[['inbox','결재함'],['mine','내 문서'],['new','새 문서'],['in','수신 공문'],['weekly','주간업무보고'],['monthly','월간업무보고'],['ledger','문서대장'],['admin','관리']];
+const TABS=[['home','한눈에 보기'],['inbox','결재함'],['mine','내 문서'],['new','새 문서'],['in','수신 공문'],['weekly','주간업무보고'],['monthly','월간업무보고'],['ledger','문서대장'],['admin','관리']];
 function inboxDocs(){const k=myKey();if(!k)return [];return Object.values(S.docs).filter(d=>!d.deleted&&canAct(d));}
 function inboxIn(){const k=myKey();if(!k)return [];return Object.values(S.docs).filter(d=>!d.deleted&&d.kind==='in'&&((d.assignee===k&&ev(d).status==='recv')||((d.share||[]).includes(k)&&!readersOf(d).some(x=>x.k===k))));}
 function renderTabs(){const nav=$('tabs');nav.replaceChildren();
   const n=inboxDocs().length+inboxIn().length;
-  if(window.khfPortal&&S.me)khfPortal.mine(n);
+  if(window.khfPortal){if(S.me)khfPortal.mine(n);khfPortal.setActive(S.tab==='home'&&!S.open?'home':'ea');khfPortal.onNav=a=>go(a==='home'?'home':'inbox');}
   for(const [id,t] of TABS){if(id==='admin'&&!S.isAdmin)continue;nav.append(h('button',{role:'tab','aria-selected':S.tab===id?'true':'false',onclick:()=>go(id)},t,id==='inbox'&&n?h('span',{class:'count'},n):null));}}
 function go(tab,extra){if(tab!=='in'||extra?.open)S.inEdit=null;S.tab=tab;S.open=extra?.open||null;if(tab!=='new')S.edit=null;if(extra?.edit)S.edit=extra.edit;try{history.replaceState(null,'',S.open?'#doc-'+S.open:'#'+tab);}catch{}render(true);window.scrollTo(0,0);}
 let lastFocusView=null;
@@ -1487,7 +1514,7 @@ function render(force){
   if(!S.ready.cfg){v.append(h('section',{class:'panel'},h('p',{class:'muted'},'불러오는 중…')));return;}
   if(S.me&&!k&&S.tab!=='admin')v.append(linkPanel());
   if(S.open){const d=S.docs[S.open];v.append(d?docView(d):h('section',{class:'panel'},h('p',{class:'empty'},'문서를 찾을 수 없어요. 삭제되었거나 아직 불러오는 중이에요.'),h('button',{class:'btn ghost sm',onclick:()=>go('inbox')},'결재함으로')));}
-  else ({inbox:viewInbox,mine:viewMine,new:viewNew,in:viewIn,weekly:viewWeekly,monthly:viewMonthly,ledger:viewLedger,admin:viewAdmin}[S.tab]||viewInbox)(v);
+  else ({home:viewHome,inbox:viewInbox,mine:viewMine,new:viewNew,in:viewIn,weekly:viewWeekly,monthly:viewMonthly,ledger:viewLedger,admin:viewAdmin}[S.tab]||viewInbox)(v);
   if(!force)window.scrollTo(0,y);
 }
 
@@ -2756,6 +2783,68 @@ function leaveSyncPanel(){const st=S.lvSync||(S.lvSync={pick:{}});const sm=h('di
           st.pick={};am.textContent=`${sel.length}건을 반영했어요.`;am.className='msg good';}catch(e){writeErr(e,am);}}},`고른 ${D.rows.filter(on).length}건 반영`)));}
   if(D.only.length)box.append(h('p',{class:'small muted',style:'margin:8px 0 0'},`휴가관리 명단에 없는 사람 (그대로 둠): ${D.only.map(nameK).join(', ')}`));
   return sec;}
+/* ---------- 홈 (한눈에 보기) ---------- */
+// 휴가관리 결재 판정을 그대로 따라 해서 팀 캘린더에 쓴다 (읽기만 함)
+const LV_TYPES={annual:'연차',comp:'대체휴가',hctrip:'가정간호',trip:'출장',official:'공가',special:'특별휴가',sick:'병가'};
+const LV_DEF_POS=[{name:'담당',level:0},{name:'팀장',level:1},{name:'국장',level:2},{name:'원장',level:2,only:true},{name:'이사',level:3,only:true},{name:'이사장',level:4,only:true}];
+const LV_STEP={'팀장':1,'국원장':2,'이사':3,'이사장':4};
+function leaveEntries(L){const cfg=L.config||{},R0=cfg.roster||{},PP=cfg.people||{},byUid={};for(const x of Object.values(R0))if(x.uid)byUid[x.uid]=x;
+  const pos=Array.isArray(cfg.positions)&&cfg.positions.length?cfg.positions:LV_DEF_POS;const ig=new Set(cfg.ignore||[]);
+  const levelOf=p=>{const f=pos.find(x=>x.name===(p||'담당'));if(f)return Number(f.level)||0;return p==='국원장'?2:0;};
+  const P=u=>({...(String(u).startsWith('n:')?R0[u]:byUid[u]),...(PP[u]||{})});
+  const posAt=(u,tm)=>{const p=P(u),log=p.posLog;if(!log||!log.length)return p.pos||'담당';const d=typeof tm==='number'?ymd(new Date(tm)):tm;let cur=log[0].pos;for(const e of log)if(e.since<=d)cur=e.pos;return cur;};
+  const fits=(p,step)=>levelOf(p)>0&&levelOf(p)===LV_STEP[step];
+  const idEq=(a,k)=>{if(!a||!k)return false;if(a===k)return true;return R0[k]?.uid===a||(!!R0[a]?.uid&&R0[a].uid===k);};
+  const sig=r=>`${r.type}|${r.unit}|${r.start}|${r.end}|${r.hours}`,stepKey=s=>typeof s==='string'?s:'p:'+s.p;
+  const stOf=(r,u)=>{const o=(L.approvals||{})[r.id];if(o&&o.sig===sig(r)){if(o.status==='approved'||o.status==='rejected'||o.status==='deleted')return o.status;}
+    const steps=r.steps||[];for(let i=0;i<steps.length;i++){let f=null;
+      for(const [a,doc] of Object.entries(L.decisions||{})){if(a===u)continue;const x=doc?.d?.[r.id];
+        if(x&&x.step===stepKey(steps[i])&&x.sig===sig(r)&&(typeof steps[i]==='string'?fits(posAt(a,x.at),steps[i]):idEq(a,steps[i].p))&&(!f||x.at>f.at))f={...x,by:a};}
+      if(!f)return 'pending';if(f.v==='rejected')return 'rejected';}
+    return 'approved';};
+  const out=[];
+  for(const [u,doc] of Object.entries(L.cal||{})){if(ig.has(u))continue;const p=P(u);if(p.retired||(p.end&&p.end<TODAY()))continue;
+    for(const r of (doc?.requests||[])){if(!LV_TYPES[r.type]||!r.start)continue;const st=stOf(r,u);if(st!=='approved'&&st!=='pending')continue;
+      out.push({u,name:p.name||String(u).split('@')[0],team:p.team||'',from:r.start,to:r.end||r.start,unit:r.unit,lbl:r.pv?'휴가':LV_TYPES[r.type],trip:r.type==='trip'||r.type==='hctrip',st});}}
+  return out;}
+function homeLeave(){const H=S.lvHome||(S.lvHome={});if(!window.__leaveData)return H;
+  if(!H.busy&&(!H.at||Date.now()-H.at>5*60e3)){H.busy=true;window.__leaveData().then(L=>{H.list=leaveEntries(L);H.at=Date.now();H.err=null;}).catch(e=>{console.warn('휴가관리 일정',e);H.err=e;H.at=Date.now();}).finally(()=>{H.busy=false;if(S.tab==='home'&&!S.open)render();});}
+  return H;}
+const HM_ST={draft:'임시저장',pending:'결재 중',approved:'결재 완료',rejected:'반려',withdrawn:'회수',recv:'접수',done:'처리 완료'};
+function viewHome(v){const k=myKey(),T=TODAY(),lvS=(window.khfPortal&&khfPortal.read('leave'))||null,H=homeLeave();
+  const LV_URL=(window.khfPortal&&khfPortal.base)||'../';
+  const eaDocs=inboxDocs(),eaIn=inboxIn(),eaN=eaDocs.length+eaIn.length,lvN=lvS?.n||0;
+  const mine=Object.values(S.docs).filter(d=>!d.deleted&&d.kind!=='in'&&!d.imported&&(d.authorUid===S.me||(k&&d.author===k)));
+  const going=mine.filter(d=>ev(d).status==='pending');const byK={};for(const d of going){const s=KINDS[d.kind]?.short||KINDS[d.kind]?.label||'문서';byK[s]=(byK[s]||0)+1;}
+  const kpi=(lab,big,sub,extra)=>h('div',{class:'hm-k'},h('span',{},lab),h('b',{},big),extra||null,h('small',{},sub));
+  const rm=lvS?.rm;
+  const today=(H.list||[]).filter(x=>x.st==='approved'&&x.from<=T&&T<=x.to);const tU=new Set(today.map(x=>x.u)),tTrip=new Set(today.filter(x=>x.trip).map(x=>x.u));
+  v.append(h('div',{class:'hm-kpi'},
+    kpi('결재 대기 (합계)',`${eaN+lvN}건`,`전자결재 ${eaN} · 휴가 ${lvN}`),
+    kpi('내 올린 문서 진행 중',`${going.length}건`,Object.entries(byK).map(([a,b])=>`${a} ${b}`).join(' · ')||'진행 중인 문서가 없어요'),
+    rm?kpi('내 연차 잔여',`${rm.left}일`,`${rm.granted}일 중 ${rm.used}일 사용`+(rm.pend?` · ${rm.pend}일 결재 중`:''),h('div',{class:'hm-bar'},h('i',{style:`width:${rm.granted?Math.max(0,Math.min(100,rm.used/rm.granted*100)):0}%`})))
+      :kpi('내 연차 잔여','–','휴가관리를 한 번 열면 여기에 보여요'),
+    kpi('오늘 부재',H.list?`${tU.size}명`:'…',H.list?(tU.size?`휴가 ${tU.size-tTrip.size} · 출장 ${tTrip.size}`:'오늘 부재자가 없어요'):(H.err?'휴가관리 일정을 읽지 못했어요':'불러오는 중'))));
+  // 결재할 문서
+  const row=(tag,cls,title,sub,btn)=>h('div',{class:'hm-row'},h('span',{class:'hm-tag '+cls},tag),h('div',{class:'hm-t'},title,h('small',{},sub)),btn);
+  const rows=[...eaDocs.sort((a,b)=>(ev(b).since||0)-(ev(a).since||0)).map(d=>row('전자결재','ea',d.title||KINDS[d.kind]?.label||'문서',`${d.kind==='in'?'접수':'기안'} ${nameK(d.author)}${R(d.author)?.team?' · '+R(d.author).team:''}${ev(d).since?' · '+mmdd(ev(d).since):''}`,h('button',{class:'btn sm',type:'button',onclick:()=>go('inbox',{open:d.id})},canAct(d)==='proxy'?'대결':'결재'))),
+    ...eaIn.map(d=>row('수신 공문','ea',d.title||'수신 공문',`접수 ${dot(d.recvDate||'')}${d.sender?' · '+d.sender:''}`,h('button',{class:'btn ghost sm',type:'button',onclick:()=>go('in',{open:d.id})},'확인'))),
+    ...((lvS?.ib)||[]).map(x=>row('휴가','lv',x.t,`${x.rp?'보고':'신청'} ${x.w}${x.tm?' · '+x.tm:''}`,h('a',{class:'btn sm',href:LV_URL},'승인')))];
+  const left=h('section',{class:'panel'},h('div',{class:'hm-h'},h('h2',{},'결재할 문서'),h('a',{href:'#inbox',onclick:e=>{e.preventDefault();go('inbox');}},'결재함 전체 보기 ›')),
+    rows.length?h('div',{},rows.slice(0,10)):h('p',{class:'empty'},'결재할 문서가 없어요.'),
+    lvS&&lvN?h('p',{class:'small muted',style:'margin:8px 0 0'},`휴가 결재 목록은 휴가관리를 마지막으로 연 ${new Date(lvS.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} 기준이에요.`):null);
+  // 팀 캘린더 (이번 주)
+  const mon=mondayOf(T),days=Array.from({length:7},(_,i)=>addDays(mon,i)),md=parse(mon);
+  const ev7=d=>(H.list||[]).filter(x=>x.from<=d&&d<=x.to&&(x.unit==='day'||x.from===d));
+  const cal=h('div',{class:'hm-cal'},['월','화','수','목','금','토','일'].map(x=>h('div',{class:'hd'},x)),days.map(d=>{const es=ev7(d);const dd=parse(d);
+    return h('div',{class:'dc'+(d===T?' today':'')},h('span',{class:'dn'},dd.getDate()),es.slice(0,4).map(x=>h('span',{class:'hm-ev'+(x.trip?' trip':'')+(x.st==='pending'?' pend':''),title:`${x.name} ${x.lbl}${x.unit==='am'?' (오전)':x.unit==='pm'?' (오후)':x.unit==='hour'?' (시간)':''}${x.st==='pending'?' · 결재 중':''}`},h('b',{},x.name),h('span',{},x.lbl+(x.unit==='am'?'(오전)':x.unit==='pm'?'(오후)':'')))),es.length>4?h('span',{class:'hm-more'},`+${es.length-4}`):null);}));
+  // 내 최근 문서
+  const recent=[...mine.map(d=>({t:d.title||KINDS[d.kind]?.label||'문서',st:HM_ST[ev(d).status]||'',at:d.updatedAt||d.createdAt||0,tag:'전자결재',cls:'ea',open:d.id})),...((lvS?.my)||[]).map(x=>({t:x.t,st:x.st,at:x.d||0,tag:'휴가',cls:'lv'}))].sort((a,b)=>b.at-a.at).slice(0,5);
+  const right=h('section',{class:'panel'},h('div',{class:'hm-h'},h('h2',{},`팀 캘린더 · ${md.getMonth()+1}월 ${Math.ceil((md.getDate()+((new Date(md.getFullYear(),md.getMonth(),1).getDay()+6)%7))/7)}주`),h('a',{href:LV_URL},'캘린더 ›')),
+    H.list?cal:h('p',{class:'muted small'},H.err?'휴가관리 일정을 읽지 못했어요.':'휴가관리 일정을 불러오는 중…'),
+    h('div',{class:'hm-h',style:'margin-top:18px'},h('h2',{},'내 최근 문서'),h('a',{href:'#mine',onclick:e=>{e.preventDefault();go('mine');}},'내 문서 ›')),
+    recent.length?h('div',{},recent.map(x=>h('div',{class:'hm-row'+(x.open?' click':''),onclick:x.open?()=>go('mine',{open:x.open}):null},h('span',{class:'hm-tag '+x.cls},x.tag),h('div',{class:'hm-t'},x.t,h('small',{},[x.st,x.at?mmdd(x.at):''].filter(Boolean).join(' · ')))))):h('p',{class:'empty'},'최근 문서가 없어요.'));
+  v.append(h('div',{class:'hm-grid'},left,right));}
 function adminStaff(v){{const pl=perfLine();if(pl)v.append(pl);}
   if(window.__isM365){const am=h('div',{class:'msg'});let val=(C().admins||[]).join(', ');
     v.append(h('section',{class:'panel'},h('h2',{},'관리자와 알림 메일'),h('p',{class:'muted small',style:'margin-top:-6px'},'관리자는 khf 사이트 소유자 그룹에도 들어 있어야 설정을 저장할 수 있어요. 메일 주소를 쉼표로 구분해 적어 주세요.'),
