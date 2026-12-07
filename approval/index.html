@@ -5,6 +5,40 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Nanum+Myeongjo:wght@700;800&display=swap" rel="stylesheet">
 </head><body>
+<script data-app="ea">
+/* ===== 업무포털 공통 상단 막대 (전자결재·휴가관리 같은 코드) =====
+   두 프로그램을 오가는 버튼과 결재 대기 건수를 보여 줍니다.
+   건수는 각 프로그램이 이 브라우저에 남긴 값(같은 주소라 공유)이라, 다른 쪽은 마지막으로 열었을 때 기준이에요. */
+(function(){
+  if(window.khfPortal)return;
+  const me=document.currentScript,APP=(me&&me.dataset.app)||'ea',path=location.pathname;
+  const i=path.indexOf('/approval/'),base=i>=0?path.slice(0,i+1):path.replace(/[^/]*$/,'');
+  const APPS=[['ea','전자결재',base+'approval/'],['leave','휴가관리',base]];
+  const mail=()=>String((window.__khfMe&&window.__khfMe.email)||'').toLowerCase();
+  const key=a=>'khfPortal:'+a+':'+mail();
+  const read=a=>{try{const v=JSON.parse(localStorage.getItem(key(a))||'null');return v&&Date.now()-v.at<7*864e5?v:null;}catch(e){return null;}};
+  const css=document.createElement('style');
+  css.textContent=`#khfPortal{display:flex;align-items:center;gap:6px;background:#18222F;color:#fff;padding:5px 14px;font:13px/1.4 inherit;position:relative;z-index:60}
+  #khfPortal .pt{font-weight:700;margin-right:8px;opacity:.9;white-space:nowrap}
+  #khfPortal a{color:#cfd8e3;text-decoration:none;padding:4px 12px;border-radius:7px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+  #khfPortal a:hover{background:#ffffff1a;color:#fff}#khfPortal a.on{background:#fff;color:#18222F;font-weight:700}
+  #khfPortal .bd{background:#d93a30;color:#fff;border-radius:9px;font-size:11px;font-weight:700;padding:0 6px;line-height:17px;min-width:17px;text-align:center}
+  @media(max-width:520px){#khfPortal{padding:5px 8px}#khfPortal .pt{display:none}#khfPortal a{flex:1;justify-content:center}}
+  @media print{#khfPortal{display:none}}`;
+  document.head.append(css);
+  const bar=document.createElement('div');bar.id='khfPortal';bar.setAttribute('role','navigation');bar.setAttribute('aria-label','업무포털');
+  const pt=document.createElement('span');pt.className='pt';pt.textContent='한국혈우재단 업무포털';bar.append(pt);
+  const links={};
+  for(const [a,label,url] of APPS){const el=document.createElement('a');el.href=url;el.className=a===APP?'on':'';if(a===APP)el.setAttribute('aria-current','page');
+    el.append(label);const b=document.createElement('span');b.className='bd';b.hidden=true;el.append(b);links[a]={el,b};bar.append(el);}
+  const draw=()=>{for(const [a] of APPS){const v=read(a),L=links[a];if(!v||!v.n){L.b.hidden=true;L.el.title='';continue;}
+    L.b.hidden=false;L.b.textContent=v.n;L.el.title=`결재 대기 ${v.n}건`+(a===APP?'':` (${new Date(v.at).toLocaleString('ko-KR')} 기준)`);}};
+  const put=()=>{if(document.body&&!document.getElementById('khfPortal'))document.body.prepend(bar);draw();};
+  if(document.body)put();else document.addEventListener('DOMContentLoaded',put);
+  window.addEventListener('storage',e=>{if(String(e.key||'').startsWith('khfPortal:'))draw();});
+  window.khfPortal={mine(n){if(!mail())return;try{localStorage.setItem(key(APP),JSON.stringify({n:Number(n)||0,at:Date.now()}));}catch(e){}draw();},draw};
+})();
+</script>
 <!-- ===== 재단 Microsoft 365 연결 정보 ===== -->
 <script>
 window.APP_CONFIG={
@@ -433,6 +467,7 @@ function(e){return e.hasOwnProperty("authorization_endpoint")&&e.hasOwnProperty(
       const ls=await gx('GET',`/sites/${SITE}/lists?$select=id,displayName&$top=500`);
       for(const l of ls.value)if(LNAMES.includes(l.displayName))LIDS[l.displayName]=l.id;
       if(LNAMES.every(n=>LIDS[n]))try{localStorage.setItem('eaBoot:'+lower(ACC.username),JSON.stringify({me:ME,site:SITE,lids:LIDS,host:A.siteHost+A.sitePath,at:Date.now()}));}catch(e){}}
+      window.__khfMe=ME;
       IDB.name='khf-ea:'+SITE.replace(/[^\w.-]/g,'_')+':'+ME.email;IDB.db=await idbOpen();const n=await idbLoad();if(n)console.info('이 PC에 저장된 목록',n,'건');
     }catch(e){console.error(e);
       gate('SharePoint에 연결하지 못했어요',`<p class="err">${e.status===403||e.status===404?'재단 사이트에 접근 권한이 없어요. 관리자에게 사이트 구성원으로 추가해 달라고 요청해 주세요.':esc(e.message)}</p>`,[['다시 시도',()=>location.reload()],['다른 계정으로 로그인',()=>{try{localStorage.removeItem('eaBoot:'+lower(ACC.username));if(IDB.name)indexedDB.deleteDatabase(IDB.name);}catch(e){}MS.logoutRedirect();},true]]);return;}
@@ -677,7 +712,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.03 (v75)';
+const APP_VER='2026.12.07 (v76)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -1428,6 +1463,7 @@ function inboxDocs(){const k=myKey();if(!k)return [];return Object.values(S.docs
 function inboxIn(){const k=myKey();if(!k)return [];return Object.values(S.docs).filter(d=>!d.deleted&&d.kind==='in'&&((d.assignee===k&&ev(d).status==='recv')||((d.share||[]).includes(k)&&!readersOf(d).some(x=>x.k===k))));}
 function renderTabs(){const nav=$('tabs');nav.replaceChildren();
   const n=inboxDocs().length+inboxIn().length;
+  if(window.khfPortal&&S.me)khfPortal.mine(n);
   for(const [id,t] of TABS){if(id==='admin'&&!S.isAdmin)continue;nav.append(h('button',{role:'tab','aria-selected':S.tab===id?'true':'false',onclick:()=>go(id)},t,id==='inbox'&&n?h('span',{class:'count'},n):null));}}
 function go(tab,extra){if(tab!=='in'||extra?.open)S.inEdit=null;S.tab=tab;S.open=extra?.open||null;if(tab!=='new')S.edit=null;if(extra?.edit)S.edit=extra.edit;try{history.replaceState(null,'',S.open?'#doc-'+S.open:'#'+tab);}catch{}render(true);window.scrollTo(0,0);}
 let lastFocusView=null;
