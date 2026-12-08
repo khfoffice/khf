@@ -747,10 +747,10 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
 (function(){if(!/github\.io$/.test(location.hostname)||/\/approval\//.test(location.pathname))return;
   var ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   function add(rel,href,sz){var l=document.createElement('link');l.rel=rel;l.href=href;if(sz)l.sizes=sz;document.head.appendChild(l);}
-  add('apple-touch-icon','leave-apple-touch-icon.png');add('icon','leave-icon-192.png','192x192');
-  var m=document.createElement('meta');m.name='theme-color';m.content='#b02028';document.head.appendChild(m);
+  add('apple-touch-icon','leave-portal-apple.png');add('icon','leave-portal-192.png','192x192');
+  var m=document.createElement('meta');m.name='theme-color';m.content='#18222F';document.head.appendChild(m);
   if(ios)return;
-  add('manifest','leave-manifest.webmanifest?v=2');
+  add('manifest','leave-manifest.webmanifest?v=3');   // 업무포털 앱 (홈·전자결재·휴가관리를 한 앱으로)
   if('serviceWorker' in navigator)navigator.serviceWorker.register('leave-sw.js').catch(function(e){console.warn(e);});
   var ev=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;var b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=function(){b.hidden=true;try{ev.prompt();}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',function(){var b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
