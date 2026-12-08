@@ -272,6 +272,9 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
   const i=path.indexOf('/approval/'),base=i>=0?path.slice(0,i+1):path.replace(/[^/]*$/,'');
   const APPS=[['home','홈',base+'approval/#home'],['ea','전자결재',base+'approval/#inbox'],['leave','휴가관리',base]];
   let active=APP==='ea'&&location.hash==='#home'?'home':APP;
+  // 업무포털은 홈에서 시작: 휴가관리를 처음 열면(이 창에서 처음) 홈으로 보낸다. 링크에 #·?가 붙은 경우(로그인 복귀 등)는 그대로
+  try{const seen=sessionStorage.getItem('khfPortalIn');sessionStorage.setItem('khfPortalIn','1');
+    if(APP==='leave'&&!seen&&!location.hash&&!location.search){location.replace(base+'approval/#home');return;}}catch(e){}
   const mail=()=>String((window.__khfMe&&window.__khfMe.email)||'').toLowerCase();
   const key=a=>'khfPortal:'+a+':'+mail();
   const read=a=>{try{const v=JSON.parse(localStorage.getItem(key(a))||'null');return v&&Date.now()-v.at<7*864e5?v:null;}catch(e){return null;}};
@@ -1216,7 +1219,7 @@ const fmtD=s=>{const d=parse(s);return `${d.getMonth()+1}.${d.getDate()}(${DOW[d
 /* ---------- 상태 ---------- */
 const S={db:null,user:null,me:null,isAdmin:false,readOnly:false,
   leaves:{},decisions:{},approvals:{},comp:{},rawConfig:{},
-  fy:null,calY:new Date().getFullYear(),calM:new Date().getMonth(),tab:'mine',sub:'staff',holYear:new Date().getFullYear(),
+  fy:null,calY:new Date().getFullYear(),calM:new Date().getMonth(),tab:'mine',wantTab:/^#inbox/.test(location.hash)?'inbox':null,sub:'staff',holYear:new Date().getFullYear(),
   unit:'day',ensured:false,leavesReady:false,ev:new Map(),armed:null,rejecting:null};
 const C=()=>({...DEF,...S.rawConfig,people:S.rawConfig.people||{},extra:S.rawConfig.extra||{},off:S.rawConfig.off||[],chain:S.rawConfig.chain||DEF.chain});
 const HPD=()=>Number(C().hpd)||8;
@@ -3017,6 +3020,7 @@ async function doRender(){
   else if(allLate&&!(S.tab==='admin'&&S.sub==='requests')){const ws=overdueAll().map(waitInfo),lateN=ws.filter(w=>w.late).length,soonN=allLate-lateN;
     bn.className='banner'+(lateN?' late':'');bn.replaceChildren(h('span',{},lateN?'⏰ ':'🔔 ',h('b',{},lateN?`결재가 늦어진 신청이 ${lateN}건 있어요.`:`곧 시작하는데 아직 결재 중인 신청이 ${soonN}건 있어요.`),lateN&&soonN?` 곧 시작하는 결재 중 신청도 ${soonN}건 있어요.`:'',' 결재자에게 확인하거나 관리자가 바로 처리할 수 있어요.'),h('button',{class:'btn sm',type:'button',onclick:()=>{S.tab='admin';S.sub='requests';render();}},'신청 내역 보기'));}
   else bn.className='banner hidden'; $('inboxCount').classList.toggle('hidden',!cnt);
+  if(S.wantTab==='inbox'&&showInbox){S.tab='inbox';S.wantTab=null;try{history.replaceState(null,'',location.pathname);}catch(e){}}  // 업무포털 홈에서 '승인하러 가기'로 들어오면 결재함부터
   if((S.tab==='admin'&&!S.isAdmin)||(S.tab==='inbox'&&!showInbox)||(S.tab==='dash'&&!showDash)) S.tab='mine';
   tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===S.tab)));
   document.querySelectorAll('[data-view]').forEach(v=>v.classList.toggle('hidden',v.dataset.view!==S.tab));
