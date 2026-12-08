@@ -3,7 +3,7 @@
  "short_name": "전자결재",
  "id": "/khf/approval/ea",
  "start_url": "./",
- "scope": "./",
+ "scope": "../",
  "display": "standalone",
  "orientation": "any",
  "background_color": "#ffffff",
