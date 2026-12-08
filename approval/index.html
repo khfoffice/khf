@@ -15,6 +15,9 @@
   const i=path.indexOf('/approval/'),base=i>=0?path.slice(0,i+1):path.replace(/[^/]*$/,'');
   const APPS=[['home','홈',base+'approval/#home'],['ea','전자결재',base+'approval/#inbox'],['leave','휴가관리',base]];
   let active=APP==='ea'&&location.hash==='#home'?'home':APP;
+  // 업무포털은 홈에서 시작: 휴가관리를 처음 열면(이 창에서 처음) 홈으로 보낸다. 링크에 #·?가 붙은 경우(로그인 복귀 등)는 그대로
+  try{const seen=sessionStorage.getItem('khfPortalIn');sessionStorage.setItem('khfPortalIn','1');
+    if(APP==='leave'&&!seen&&!location.hash&&!location.search){location.replace(base+'approval/#home');return;}}catch(e){}
   const mail=()=>String((window.__khfMe&&window.__khfMe.email)||'').toLowerCase();
   const key=a=>'khfPortal:'+a+':'+mail();
   const read=a=>{try{const v=JSON.parse(localStorage.getItem(key(a))||'null');return v&&Date.now()-v.at<7*864e5?v:null;}catch(e){return null;}};
@@ -749,7 +752,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.08 (v81)';
+const APP_VER='2026.12.08 (v83)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -1500,7 +1503,7 @@ function inboxDocs(){const k=myKey();if(!k)return [];return Object.values(S.docs
 function inboxIn(){const k=myKey();if(!k)return [];return Object.values(S.docs).filter(d=>!d.deleted&&d.kind==='in'&&((d.assignee===k&&ev(d).status==='recv')||((d.share||[]).includes(k)&&!readersOf(d).some(x=>x.k===k))));}
 function renderTabs(){const nav=$('tabs');nav.replaceChildren();
   const n=inboxDocs().length+inboxIn().length;
-  if(window.khfPortal){if(S.me)khfPortal.mine(n);khfPortal.setActive(S.tab==='home'&&!S.open?'home':'ea');khfPortal.onNav=a=>go(a==='home'?'home':'inbox');}
+  if(window.khfPortal){if(S.me){khfPortal.mine(n);homeLeave();}khfPortal.setActive(S.tab==='home'&&!S.open?'home':'ea');khfPortal.onNav=a=>go(a==='home'?'home':'inbox');}
   for(const [id,t] of TABS){if(id==='admin'&&!S.isAdmin)continue;nav.append(h('button',{role:'tab','aria-selected':S.tab===id?'true':'false',onclick:()=>go(id)},t,id==='inbox'&&n?h('span',{class:'count'},n):null));}}
 function go(tab,extra){if(tab!=='in'||extra?.open)S.inEdit=null;S.tab=tab;S.open=extra?.open||null;if(tab!=='new')S.edit=null;if(extra?.edit)S.edit=extra.edit;try{history.replaceState(null,'',S.open?'#doc-'+S.open:'#'+tab);}catch{}render(true);window.scrollTo(0,0);}
 let lastFocusView=null;
@@ -2796,19 +2799,34 @@ function leaveEntries(L){const cfg=L.config||{},R0=cfg.roster||{},PP=cfg.people|
   const fits=(p,step)=>levelOf(p)>0&&levelOf(p)===LV_STEP[step];
   const idEq=(a,k)=>{if(!a||!k)return false;if(a===k)return true;return R0[k]?.uid===a||(!!R0[a]?.uid&&R0[a].uid===k);};
   const sig=r=>`${r.type}|${r.unit}|${r.start}|${r.end}|${r.hours}`,stepKey=s=>typeof s==='string'?s:'p:'+s.p;
-  const stOf=(r,u)=>{const o=(L.approvals||{})[r.id];if(o&&o.sig===sig(r)){if(o.status==='approved'||o.status==='rejected'||o.status==='deleted')return o.status;}
+  const evOf=(r,u)=>{const o=(L.approvals||{})[r.id];if(o&&o.sig===sig(r)){if(o.status==='approved'||o.status==='rejected'||o.status==='deleted')return {st:o.status};}
     const steps=r.steps||[];for(let i=0;i<steps.length;i++){let f=null;
       for(const [a,doc] of Object.entries(L.decisions||{})){if(a===u)continue;const x=doc?.d?.[r.id];
         if(x&&x.step===stepKey(steps[i])&&x.sig===sig(r)&&(typeof steps[i]==='string'?fits(posAt(a,x.at),steps[i]):idEq(a,steps[i].p))&&(!f||x.at>f.at))f={...x,by:a};}
-      if(!f)return 'pending';if(f.v==='rejected')return 'rejected';}
-    return 'approved';};
+      if(!f)return {st:'pending',idx:i,steps};if(f.v==='rejected')return {st:'rejected'};}
+    return {st:'approved'};};
+  const stOf=(r,u)=>evOf(r,u).st;
+  // 내가 지금 결재할 휴가·보고 (휴가관리 결재함과 같은 기준)
+  const isOnly=p=>!!pos.find(x=>x.name===p)?.only;
+  const scopeOK=(step,q,a)=>{const r=P(q),b=P(a);if(step==='팀장')return !!r.team&&b.team===r.team;if(isOnly(posAt(a,TODAY()))&&b.team)return b.team===r.team;if(step==='국원장')return !r.bureau||b.bureau===r.bureau;return true;};
+  const meU=String(S.me||'').toLowerCase();
+  const canAct=(r,u)=>{if(!meU||u===meU)return false;const e=evOf(r,u);if(e.st!=='pending')return false;const step=e.steps[e.idx];return typeof step==='string'?fits(posAt(meU,TODAY()),step)&&scopeOK(step,u,meU):idEq(meU,step.p);};
+  const ALLT={...LV_TYPES,absence:'휴직',compgrant:'대체휴가 부여'},UN={am:'오전 반일',pm:'오후 반일'};
+  const per=r=>r.type==='compgrant'?`${r.start} 휴일근무`:r.unit==='day'?(r.start===(r.end||r.start)?r.start:`${r.start} ~ ${r.end}`):`${r.start} ${r.unit==='hour'?`${r.time||''}부터 ${r.hours}시간`:(UN[r.unit]||'')}`;
+  const inbox=[];
+  for(const [u,doc] of Object.entries(L.cal||{}))for(const r of (doc?.requests||[])){if(!r.start||!r.id)continue;if(canAct(r,u))inbox.push({t:`${r.pv?'휴가':(ALLT[r.type]||'휴가')} ${per(r)}`,w:P(u).name||String(u).split('@')[0],tm:P(u).team||'',d:r.createdAt||0,tr:r.type==='trip'||r.type==='hctrip'});}
+  for(const [id,x] of Object.entries(L.approvals||{})){if(!x||!x.rp)continue;const rq={id,uid:x.by,type:'report',unit:x.kind,start:String(x.fy),end:String(x.mi),hours:0,steps:x.steps||[]};
+    if(canAct(rq,x.by))inbox.push({t:`${x.title||'보고'} ${x.sheet||''}`.trim(),w:P(x.by).name||String(x.by).split('@')[0],tm:'',d:x.at||0,rp:1});}
   const out=[];
   for(const [u,doc] of Object.entries(L.cal||{})){if(ig.has(u))continue;const p=P(u);if(p.retired||(p.end&&p.end<TODAY()))continue;
     for(const r of (doc?.requests||[])){if(!LV_TYPES[r.type]||!r.start)continue;const st=stOf(r,u);if(st!=='approved'&&st!=='pending')continue;
       out.push({u,name:p.name||String(u).split('@')[0],team:p.team||'',from:r.start,to:r.end||r.start,unit:r.unit,lbl:r.pv?'휴가':LV_TYPES[r.type],trip:r.type==='trip'||r.type==='hctrip',st});}}
-  return out;}
+  out.inbox=inbox;return out;}
 function homeLeave(){const H=S.lvHome||(S.lvHome={});if(!window.__leaveData)return H;
-  if(!H.busy&&(!H.at||Date.now()-H.at>5*60e3)){H.busy=true;window.__leaveData().then(L=>{H.list=leaveEntries(L);H.at=Date.now();H.err=null;}).catch(e=>{console.warn('휴가관리 일정',e);H.err=e;H.at=Date.now();}).finally(()=>{H.busy=false;if(S.tab==='home'&&!S.open)render();});}
+  if(!H.busy&&(!H.at||Date.now()-H.at>5*60e3)){H.busy=true;window.__leaveData().then(L=>{H.list=leaveEntries(L);H.at=Date.now();H.err=null;
+    // 휴가 결재 대기를 바로 계산해 상단 막대·홈에 반영 (연차 잔여·내 휴가 기록은 휴가관리가 남긴 값을 그대로 둠)
+    if(window.khfPortal&&S.me){try{const lk='khfPortal:leave:'+String(S.me).toLowerCase();const old=JSON.parse(localStorage.getItem(lk)||'null')||{};
+      localStorage.setItem(lk,JSON.stringify({...old,n:H.list.inbox.length,ib:H.list.inbox.slice(0,12),at:Date.now(),live:1}));khfPortal.draw();}catch(e){}}}).catch(e=>{console.warn('휴가관리 일정',e);H.err=e;H.at=Date.now();}).finally(()=>{H.busy=false;if(S.tab==='home'&&!S.open)render();});}
   return H;}
 const lvTrip=x=>x.tr!=null?!!x.tr:/^(가정간호|출장)/.test(String(x.t||''));   // 휴가관리의 가정간호·출장은 출장으로 표시
 const HM_ST={draft:'임시저장',pending:'결재 중',approved:'결재 완료',rejected:'반려',withdrawn:'회수',recv:'접수',done:'처리 완료'};
@@ -2830,10 +2848,10 @@ function viewHome(v){const k=myKey(),T=TODAY(),lvS=(window.khfPortal&&khfPortal.
   const row=(tag,cls,title,sub,btn)=>h('div',{class:'hm-row'},h('span',{class:'hm-tag '+cls},tag),h('div',{class:'hm-t'},title,h('small',{},sub)),btn);
   const rows=[...eaDocs.sort((a,b)=>(ev(b).since||0)-(ev(a).since||0)).map(d=>row('전자결재','ea',d.title||KINDS[d.kind]?.label||'문서',`${d.kind==='in'?'접수':'기안'} ${nameK(d.author)}${R(d.author)?.team?' · '+R(d.author).team:''}${ev(d).since?' · '+mmdd(ev(d).since):''}`,h('button',{class:'btn sm',type:'button',onclick:()=>go('inbox',{open:d.id})},canAct(d)==='proxy'?'대결':'결재'))),
     ...eaIn.map(d=>row('수신 공문','ea',d.title||'수신 공문',`접수 ${dot(d.recvDate||'')}${d.sender?' · '+d.sender:''}`,h('button',{class:'btn ghost sm',type:'button',onclick:()=>go('in',{open:d.id})},'확인'))),
-    ...((lvS?.ib)||[]).map(x=>row(lvTrip(x)?'출장':'휴가',lvTrip(x)?'trip':'lv',x.t,`${x.rp?'보고':'신청'} ${x.w}${x.tm?' · '+x.tm:''}`,h('a',{class:'btn sm',href:LV_URL},'승인')))];
+    ...((lvS?.ib)||[]).map(x=>row(lvTrip(x)?'출장':'휴가',lvTrip(x)?'trip':'lv',x.t,`${x.rp?'보고':'신청'} ${x.w}${x.tm?' · '+x.tm:''}`,h('a',{class:'btn sm',href:LV_URL+'#inbox',title:'휴가관리 결재함이 열려요'},'결재함에서 승인 ›')))];
   const left=h('section',{class:'panel'},h('div',{class:'hm-h'},h('h2',{},'결재할 문서'),h('a',{href:'#inbox',onclick:e=>{e.preventDefault();go('inbox');}},'결재함 전체 보기 ›')),
     rows.length?h('div',{},rows.slice(0,10)):h('p',{class:'empty'},'결재할 문서가 없어요.'),
-    lvS&&lvN?h('p',{class:'small muted',style:'margin:8px 0 0'},`휴가 결재 목록은 휴가관리를 마지막으로 연 ${new Date(lvS.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} 기준이에요.`):null);
+    lvS&&lvN&&!lvS.live?h('p',{class:'small muted',style:'margin:8px 0 0'},`휴가 결재 목록은 휴가관리를 마지막으로 연 ${new Date(lvS.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} 기준이에요.`):null);
   // 팀 캘린더 (이번 주)
   const mon=mondayOf(T),days=Array.from({length:7},(_,i)=>addDays(mon,i)),md=parse(mon);
   const ev7=d=>(H.list||[]).filter(x=>x.from<=d&&d<=x.to&&(x.unit==='day'||x.from===d));
