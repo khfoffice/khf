@@ -747,12 +747,13 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   add('apple-touch-icon','ea-apple-touch-icon.png');add('icon','ea-icon-192.png',{sizes:'192x192'});
   const m=document.createElement('meta');m.name='theme-color';m.content='#20406e';document.head.appendChild(m);
   if(ios)return;
-  add('manifest','ea-manifest.webmanifest');
+  // 앱 설치는 업무포털(휴가관리 주소) 앱 하나로: 브라우저에서는 전자결재 설치를 권하지 않고, 이미 설치된 전자결재 앱 안에서만 설정을 읽어 갱신
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)add('manifest','ea-manifest.webmanifest');
   if('serviceWorker' in navigator)navigator.serviceWorker.register('ea-sw.js').catch(e=>console.warn('앱 설치 준비',e));
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.08 (v83)';
+const APP_VER='2026.12.08 (v84)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
