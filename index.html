@@ -369,6 +369,10 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
         <label class="f s1 hidden" id="wHours">시간
           <select id="fHours"></select>
         </label>
+        <label class="f hidden" id="wNoBreak" style="grid-column:1/-1;flex-direction:row;align-items:flex-start;gap:8px;font-weight:400">
+          <input type="checkbox" id="fNoBreak" style="width:auto;margin-top:3px">
+          <span><b>휴게시간 미사용 요청</b> — 이날은 4시간만 근무하므로 휴게시간 없이 근무 후 바로 퇴근하겠습니다. <span class="muted small">(근로기준법 제54조, 2026.12.10 시행. 본인이 원할 때만 체크하세요. 업무 사정상 휴게시간이 주어질 수도 있어요.)</span></span>
+        </label>
         <label class="f">사유 (선택)
           <input type="text" id="fReason" maxlength="120" placeholder="본인과 결재자만 볼 수 있어요">
         </label>
@@ -740,7 +744,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.07-1</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.11-1</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -1752,6 +1756,7 @@ function fillFrom(){
 function typeCell(r){
   const out=[h('div',{},tLabel(r))];
   if(r.adv) out.push(h('div',{class:'small',style:'color:var(--warn)'},`다음연도분 ${fmtH(r.adv)} 미리 사용`));
+  if(r.noBreak) out.push(h('div',{class:'small',style:'color:var(--accent)',title:'근로기준법 제54조: 4시간 근무일에 본인 요청으로 휴게시간 없이 근무 후 바로 퇴근'},'휴게시간 미사용 요청'));
   if((r.type==='comp'||r.type==='compgrant')&&r.uid){
     const a=compAlloc(r.uid,fyOf(r.start));
     if(r.type==='comp'){const us=a.uses.get(r.id);if(us&&us.length)out.push(h('div',{class:'small',style:'color:var(--accent)'},'← '+us.map(x=>gLabel(x.g)+(us.length>1?` ${fmtH(x.hours)}`:'')).join(', ')));}
@@ -1768,6 +1773,8 @@ function renderOFiles(){$('oList').replaceChildren(...S.oFiles.map((f,i)=>h('spa
 function toggleOff(){const on=$('fType').value==='official';$('offBox').classList.toggle('hidden',!on);
   if(on&&!S.assets){$('oNote').textContent='이 화면에서는 파일을 올릴 수 없어요. 증빙은 관리자에게 따로 제출해 주세요.';}}
 async function deleteFiles(r){if(!S.assets||!r.files)return;for(const f of r.files){try{await S.assets.delete(f.id);}catch(e){console.warn(e);}}}
+const NOBREAK_FROM='2026-12-10';
+const noBreakOK=f=>!!(f.start&&f.start>=NOBREAK_FROM&&['am','pm','hour'].includes(f.unit)&&!TYPES[f.type]?.trip&&!TYPES[f.type]?.grant&&!isOff(f.start)&&!isOffFor(S.me,f.start)&&f.hours>0&&workHoursOn(S.me,f.start)-f.hours===4);
 function formState(){
   const raw=$('fType').value, type=raw==='infert'?'special':raw, sub=raw==='infert'?'infert':null, unit=S.unit, hpd=HPD();
   const start=$('fStart').value; let end=unit==='day'?$('fEnd').value:start;
@@ -1785,6 +1792,7 @@ function updateSummary(){
   $('wEnd').classList.toggle('hidden',f.unit!=='day');
   $('wTime').classList.toggle('hidden',f.unit!=='hour');
   $('wHours').classList.toggle('hidden',f.unit!=='hour');
+  {const ok=noBreakOK(f);$('wNoBreak').classList.toggle('hidden',!ok);if(!ok)$('fNoBreak').checked=false;}
   if(!S.me) return;
   const parts=[];
   if(f.start&&f.unit!=='day'&&isOffFor(S.me,f.start)) parts.push(h('span',{style:'color:var(--bad)'},'고른 날이 휴일이에요'));
@@ -1841,6 +1849,7 @@ async function submitReq(ev0){
   if(advH>0) r.adv=advH;
   if(f.type==='comp'&&$('fFrom').value) r.from=$('fFrom').value;
   if(f.sub) r.sub=f.sub;
+  if(noBreakOK(f)&&$('fNoBreak').checked) r.noBreak=true;   // 근로기준법 제54조: 4시간 근무일 휴게시간 미사용 요청 (요청 기록)
   $('submitBtn').disabled=true;
   try{
     if(f.type==='official'){
@@ -1856,8 +1865,8 @@ async function submitReq(ev0){
     await writeLeaves(S.me,d=>d.requests.push(r));
     if(f.type==='official'){S.oFiles=[];renderOFiles();$('oText').value='';}
     msg.textContent=steps.length?`신청했어요. ${stepLabel(steps[0])} 결재를 기다려요.`:'신청했어요. 결재선이 없어 바로 승인됐어요.';msg.className='msg good';
-    showNotify('reqNotify',recipientsAt({...r,uid:S.me},0),`[휴가 결재 요청] ${nameOf(S.me)} ${pubLbl(r)}`,`${nameOf(S.me)}님이 ${tLabel(r)}를 신청했어요.\n기간: ${periodText(r)}${r.reason?`\n사유: ${r.reason}`:''}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
-    $('fReason').value='';
+    showNotify('reqNotify',recipientsAt({...r,uid:S.me},0),`[휴가 결재 요청] ${nameOf(S.me)} ${pubLbl(r)}`,`${nameOf(S.me)}님이 ${tLabel(r)}를 신청했어요.\n기간: ${periodText(r)}${r.noBreak?' · 휴게시간 미사용 요청(4시간 근무 후 바로 퇴근)':''}${r.reason?`\n사유: ${r.reason}`:''}\n휴가 관리 프로그램의 결재함에서 확인해 주세요.`);
+    $('fReason').value='';$('fNoBreak').checked=false;
   }catch(e){writeErr(e,msg);}
   finally{$('submitBtn').disabled=S.readOnly;}
 }
@@ -3159,7 +3168,7 @@ async function saveCsv(name,rows){
 }
 function csvAll(){
   const rows=[['직원','직위','국','팀','종류','단위','시작일','종료일','시작 시각','사용 일수','사유','결재선','상태']];
-  for(const r of allRequests().filter(r=>fyOf(r.start)===S.fy)){const p=P(r.uid),e=ev(r);rows.push([nameOf(r.uid),posAt(r.uid,TODAY),p.bureau||'',p.team||'',tLabel(r),UNITS[r.unit],r.start,r.end,r.time||'',toDays(r.hours),r.reason||'',(r.steps||[]).join('>'),e.override?'관리자 '+STATUS[e.status]:STATUS[e.status]]);}
+  for(const r of allRequests().filter(r=>fyOf(r.start)===S.fy)){const p=P(r.uid),e=ev(r);rows.push([nameOf(r.uid),posAt(r.uid,TODAY),p.bureau||'',p.team||'',tLabel(r),UNITS[r.unit]+(r.noBreak?' (휴게 미사용)':''),r.start,r.end,r.time||'',toDays(r.hours),r.reason||'',(r.steps||[]).join('>'),e.override?'관리자 '+STATUS[e.status]:STATUS[e.status]]);}
   saveCsv(`휴가신청_${S.fy}.csv`,rows);
 }
 function csvBal(){
