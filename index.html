@@ -744,7 +744,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.11-4</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.11-5</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -1609,6 +1609,7 @@ function syncCal(){
   },3000);
 }
 const hasSat=u=>{const p=P(u);return SAT_RULES().some(r=>p.team===r.match||p.bureau===r.match);};
+const satNBFor=u=>rank(posAt(u,TODAY))<=2||hasSat(u);   // 토요 근무: 국(원)장 이하 모든 직원 대상
 const satNBOf=u=>(S.leaves[u]||{}).satNB||null;   // {on,at,log:[{on,at}]} 없으면 기본(요청)
 function writeLeaves(u,m){
   return serial('leaves/'+u,async()=>{
@@ -2062,9 +2063,9 @@ function renderMine(){
   const cp=pool(S.me,fy,'comp');
   side.append(h('div',{class:'mini'},h('span',{},'대체휴가 잔여'),h('b',{},fmtH(cp.remain)),h('span',{},`부여 ${fmtH(cp.granted)}`+(cp.pend?` · 사용 결재 중 ${fmtH(cp.pend)}`:'')+(cp.sched?` · 부여 결재 중 ${fmtH(cp.sched)}`:''))));
   const o=otherUse(S.me,fy); const txt=['hctrip','trip','official','special','absence','sick'].filter(k=>o[k]).map(k=>`${TYPES[k].label} ${fmtH(o[k])}`).join(' · ')+((iu=>iu?` · 난임치료 신청 ${fmtH(iu)} / ${INF_DAYS}일`:'')(infUsed(S.me,fy)));
-  if(S.me&&hasSat(S.me)){const nb=satNBOf(S.me), on=!nb||nb.on!==false;
+  if(S.me&&satNBFor(S.me)){const nb=satNBOf(S.me), on=!nb||nb.on!==false;
     const cb=h('input',{type:'checkbox',checked:on,disabled:S.readOnly,style:'width:auto;margin:3px 0 0',onchange:e=>{const v=e.target.checked;writeLeaves(S.me,d=>{const o=d.satNB||{log:[]};d.satNB={on:v,at:Date.now(),log:[...(o.log||[]).slice(-20),{on:v,at:Date.now()}]};}).then(()=>notice(v?'토요 근무일 휴게시간 미사용을 요청했어요.':'토요 근무일 휴게시간 미사용 요청을 해제했어요.')).catch(writeErr);}});
-    side.append(h('div',{class:'mini'},h('span',{},'토요 근무일 휴게시간'),h('label',{style:'display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-top:4px;cursor:pointer'},cb,h('span',{},h('b',{},'휴게시간 미사용 상시 요청'),h('br'),h('span',{class:'muted small'},'토요 오전 4시간 근무 후 휴게시간 없이 바로 퇴근 (근로기준법 제54조). 기본 선택, 휴게시간을 쓰려면 해제하세요.'),h('br'),h('span',{class:'muted small'},nb?`${new Date(nb.at).toLocaleDateString('ko-KR')} ${nb.on!==false?'요청':'해제'}`:'기본 선택 상태 (아직 변경 기록 없음)')))));}
+    side.append(h('div',{class:'mini'},h('span',{},'토요 근무일 휴게시간'),h('label',{style:'display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-top:4px;cursor:pointer'},cb,h('span',{},h('b',{},'휴게시간 미사용 상시 요청'),h('br'),h('span',{class:'muted small'},'토요 근무(4시간) 후 휴게시간 없이 바로 퇴근 (근로기준법 제54조). 기본 선택, 휴게시간을 쓰려면 해제하세요.'),h('br'),h('span',{class:'muted small'},nb?`${new Date(nb.at).toLocaleDateString('ko-KR')} ${nb.on!==false?'요청':'해제'}`:'기본 선택 상태 (아직 변경 기록 없음)')))));}
   side.append(h('div',{class:'mini'},h('span',{},'그 밖의 사용 (승인)'),h('b',{style:'font-size:15px;margin-top:4px'},txt||'없음')));
   // my list
   const GROUPS={all:['전체',()=>true],annual:['연차',r=>r.type==='annual'],comp:['대체휴가',r=>r.type==='comp'||r.type==='compgrant'],other:['출장·공가 등',r=>['hctrip','trip','official','special','absence','sick'].includes(r.type)]};
@@ -2984,7 +2985,7 @@ function renderAdmin(){
     if(document.activeElement!==$('sHpd')) $('sHpd').value=c.hpd;
     if(document.activeElement!==$('sRemind')) $('sRemind').value=REMIND();
     if(document.activeElement!==$('sSat')) $('sSat').value=SAT_RULES().map(r=>`${r.match}:${(r.weeks||[]).join(',')}:${r.hours}`).join('; ');
-    {const ppl=knownPeople().filter(u=>!isRetired(u)&&hasSat(u)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'ko'));
+    {const ppl=knownPeople().filter(u=>!isRetired(u)&&!String(u).startsWith('n:')&&satNBFor(u)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'ko'));
      $('sSatNB').replaceChildren(ppl.length?'휴게시간 미사용 상시 요청: ':'',...ppl.map((u,i)=>{const nb=satNBOf(u),on=!nb||nb.on!==false;return h('span',{title:nb?`${new Date(nb.at).toLocaleString('ko-KR')} ${on?'요청':'해제'}`:'변경 기록 없음(기본 선택)'},(i?', ':'')+nameOf(u)+(on?(nb?' 요청':' 요청(기본)'):' 해제'));}));}
     if(document.activeElement!==$('sAdmins')) $('sAdmins').value=(C().admins||[]).join(', ');
     const ch=$('sChain'); ch.replaceChildren();
