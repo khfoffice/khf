@@ -753,7 +753,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.08 (v84)';
+const APP_VER='2026.12.11 (v85)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -1977,16 +1977,15 @@ function viewWeekly(v){
         h('button',{class:'btn ghost',type:'button',disabled:S.readOnly||!k,onclick:()=>setMode({id:y.id,mode:'full'})},'전체 다시 쓰기'),
         h('button',{class:'btn',type:'button',disabled:S.readOnly||!k,onclick:()=>setMode({id:y.id,mode:'part'})},'일부 수정')))));};
   const mine=ents.some(y=>y.writer===k);
-  const ed=h('section',{class:'panel'},h('h2',{},`${dp.name} 작성`),h('p',{class:'small muted',style:'margin:-6px 0 0'},'부서 사람마다 따로 저장되고 취합본에서 합쳐져요. 부서 누구나 저장된 내용을 고칠 수 있어요.'),PII_NOTE(),
+  const ed=h('section',{class:'panel'},h('h2',{},`${dp.name} 작성`),h('p',{class:'small muted',style:'margin:-6px 0 0'},'부서 누구나 저장된 내용을 [일부 수정]하거나 [전체 다시 쓰기] 할 수 있어요.'),PII_NOTE(),
     ents.map(card),
-    !mine&&(!ents.length||(md&&md.id==='new'))?h('div',{style:ents.length?'border-top:1px solid var(--line);padding-top:10px;margin-top:10px':''},ents.length?h('b',{class:'small'},'내 내용 새로 쓰기'):null,editor({},false))
-    :!mine?h('div',{style:'margin-top:10px'},h('button',{class:'btn ghost',type:'button',disabled:S.readOnly||!k,onclick:()=>setMode({id:'new',mode:'full'})},'+ 내 내용 따로 쓰기')):null);
+    !ents.length?editor({},false):null);
   v.append(ed);
   const paper=paperWeekly(week);const pm=h('div',{class:'msg'});
   const readers=entriesFor('wk'+week).filter(e=>e.slot==='r').map(e=>keyOfUid(e.uid)).filter(Boolean);
   v.append(h('section',{class:'panel'},h('div',{class:'row between',style:'margin-bottom:10px'},h('h2',{style:'margin:0'},'취합본'),h('div',{class:'row'},pm,
       k&&lvl(k)>=2&&!readers.includes(k)?h('button',{class:'btn ghost sm',type:'button',onclick:async()=>{try{await writeDec({[`wk${week}:r`]:{v:'read',at:Date.now()}});}catch(er){writeErr(er,pm);}}},'확인했어요'):null,
-      h('button',{class:'btn ghost sm',type:'button',onclick:async e=>{e.target.disabled=true;try{await pdfFrom(paper,`주간업무보고_${week}.pdf`);}catch(er){console.error(er);pm.textContent='PDF를 만들지 못했어요.';pm.className='msg err';}e.target.disabled=false;}},'PDF 내려받기'),
+      h('button',{class:'btn ghost sm',type:'button',onclick:()=>printPaper(paper)},'인쇄'),
       h('button',{class:'btn ghost sm',type:'button',onclick:()=>weeklyXlsx(week).catch(()=>{pm.textContent='엑셀을 만들지 못했어요.';pm.className='msg err';})},'엑셀 내려받기'),
       h('button',{class:'btn sm',type:'button',onclick:()=>pptDialog({title:`주간업무보고 (${dot(week)} 주)`,period:wkThisLabel(week),file:`주간업무보고_${week}.pptx`,labels:[['this',wkThisLabel(week)],['next',wkNextLabel(week)],['memo','비고']],data:S.wk,depts:C().depts,state:y=>y?'작성':'미작성'})},'PPT 내려받기'))),
     readers.length?h('p',{class:'small muted',style:'margin:0 0 8px'},'확인: '+readers.map(nameK).join(', ')):null,
