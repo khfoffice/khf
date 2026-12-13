@@ -741,7 +741,7 @@ button.file{font:inherit;font-size:12.5px;cursor:pointer}
       </section>
     </div>
   </div>
-<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.11-6</div>
+<div class="muted small" style="text-align:center;margin-top:24px">프로그램 버전 2026.12.14-1</div>
 </div>
 <script>
 /* ===== 휴대폰 앱처럼 쓰기: 안드로이드는 홈 화면 앱 설치, 아이폰은 바로가기 아이콘만 (로그인이 끊기지 않게) ===== */
@@ -2700,12 +2700,13 @@ $('expBtn').addEventListener('click',exportAll);
 const DM=()=>C().dailyMail||{leads:true,people:[],extra:''};   // 받는 사람은 설정(공용 설정)에만 저장
 const idOfName=k=>{const R=C().roster||{};const x=R[k];return x&&x.uid?x.uid:k;};
 const mailOfId=id=>String(id).includes('@')?String(id):emailOf(id);
+const pureMail=t=>((String(t||'').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/)||[])[0]||'').toLowerCase();   // 'n:이름메일' 같이 섞인 값에서 메일 주소만 (Power Automate는 형식이 틀리면 발송 전체가 실패)
 function dmRecipients(){
   const d=DM(), out=[], seen=new Set(), miss=[];
-  const add=(id,why)=>{const m=(mailOfId(id)||'').toLowerCase();if(!m){miss.push(`${nameOf(id)}${why?'('+why+')':''}`);return;}if(!seen.has(m)){seen.add(m);out.push({id,name:nameOf(id),mail:m});}};
+  const add=(id,why)=>{const m=pureMail(mailOfId(id));if(!m){miss.push(`${nameOf(id)}${why?'('+why+')':''}`);return;}if(!seen.has(m)){seen.add(m);out.push({id,name:nameOf(id),mail:m});}};
   if(d.leads) for(const u of allPeopleIds()) if(!isRetired(u)&&posAt(u,TODAY)==='팀장') add(u,'팀장');
   for(const k of d.people||[]){const R=C().roster||{};if(String(k).startsWith('n:')&&!R[k]){miss.push(`${k.slice(2)}(명단에 없음)`);continue;}add(idOfName(k));}
-  for(const m of String(d.extra||'').split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.includes('@'))) if(!seen.has(m)){seen.add(m);out.push({id:m,name:m,mail:m});}
+  for(const m of String(d.extra||'').split(/[,;\s]+/).map(pureMail).filter(Boolean)) if(!seen.has(m)){seen.add(m);out.push({id:m,name:m,mail:m});}
   return {to:out,miss};
 }
 function renderDailyMail(){
