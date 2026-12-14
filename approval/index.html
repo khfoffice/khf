@@ -658,7 +658,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
 .paper .sg.cop{width:26mm;height:auto;min-height:15mm;border-right:.3mm solid #333}
 .paper .sg{height:15mm;text-align:center;font-size:9pt;line-height:1.25;padding:1mm}
 .paper .sg b{display:block;font-size:10.5pt;color:#b3261e;font-family:var(--f-doc)}
-.paper .sg img.sig{display:block;max-height:9mm;max-width:92%;margin:.3mm auto;object-fit:contain}
+.paper .sg img.sig{display:block;max-height:7.5mm;max-width:92%;margin:.3mm auto;object-fit:contain}
 .paper .sg small{display:block;color:#444;font-size:7.5pt}
 .paper .sg img.apv{display:block;width:7.5mm;height:7.5mm;margin:0 auto .3mm;mix-blend-mode:multiply}
 .paper .sg .apvn{display:block;color:#111;font-weight:700;font-size:9.5pt;font-family:var(--f-doc)}
@@ -753,7 +753,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.11 (v85)';
+const APP_VER='2026.12.14 (v86)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -1253,8 +1253,13 @@ function slashTd(){const td=h('td',{class:'sg slash'}),ns='http://www.w3.org/200
    대결: 대결자 본인 칸에 '대결', 전결권자 칸에 '전결', 이사장 칸에 대결자 서명
    후결: 차하위자 서명으로 먼저 시행, 결재권자 칸에 '후결' → 나중에 서명 */
 /* ---------- 임직원 서명: 본인이 내 문서에서 등록(그리기·이미지), 관리자는 직원 명단에서 대신 등록 ---------- */
-function signOf(k){if(!k)return null;const u=uidOfKey(k),own=u&&S.links[u]?.sign;return own&&own.id?own:(R(k)?.sign?.id?R(k).sign:null);}
-function signImg(k,style){const s=signOf(k);if(!s)return null;const img=h('img',{class:'sig',src:blobSrc(s.id),alt:nameK(k)+' 서명',style:style||''});img.onerror=()=>img.replaceWith(h('b',{},nameK(k)));return img;}
+// 서명은 바꿔도 지난 기록을 남겨 둔다(signHist: {id,at,to}). 결재란에는 그 결재를 한 때(t) 쓰던 서명이 들어가고, 바꾼 서명은 그 뒤 결재부터 쓰인다.
+function signsOf(k){const u=uidOfKey(k),l=(u&&S.links[u])||{},r=R(k)||{};const one=x=>x&&x.id?[x]:[];return {own:[...(l.signHist||[]),...one(l.sign)],adm:[...(r.signHist||[]),...one(r.sign)]};}
+function signOf(k,t){if(!k)return null;const {own,adm}=signsOf(k);
+  const pick=a=>{if(t==null){const c=a.filter(s=>!s.to);return c[c.length-1]||null;}let b=null;for(const s of a)if((s.at||0)<=t&&(!s.to||t<s.to)&&(!b||(s.at||0)>=(b.at||0)))b=s;return b;};
+  return pick(own)||pick(adm);}
+const signHistPush=(o,old)=>{if(old&&old.id)o.signHist=[...(o.signHist||[]),{...old,to:Date.now()}].slice(-20);return o;};
+function signImg(k,style,t){const s=signOf(k,t);if(!s)return null;const img=h('img',{class:'sig',src:blobSrc(s.id),alt:nameK(k)+' 서명',style:style||''});img.onerror=()=>img.replaceWith(h('b',{},nameK(k)));return img;}
 async function trimCanvas(c){const x=c.getContext('2d'),{width:w,height:hh}=c,px=x.getImageData(0,0,w,hh).data;let t=hh,l=w,r=0,b=0;
   for(let y=0;y<hh;y++)for(let i=0;i<w;i++){if(px[(y*w+i)*4+3]>10){if(y<t)t=y;if(y>b)b=y;if(i<l)l=i;if(i>r)r=i;}}
   if(r<=l||b<=t)return null;const pd=8,o=document.createElement('canvas');o.width=r-l+pd*2;o.height=b-t+pd*2;o.getContext('2d').drawImage(c,l-pd,t-pd,o.width,o.height,0,0,o.width,o.height);
@@ -1273,24 +1278,27 @@ async function uploadSign(blob,msg){if(!S.assets){msg.textContent='이 화면에
   if(blob.size>2*1024*1024){msg.textContent='서명 이미지는 2MB 이하로 올려 주세요.';msg.className='msg err';return null;}
   try{msg.textContent='서명 저장 중…';msg.className='msg';const a=await S.assets.upload(blob);return {id:a.id,at:Date.now()};}catch(e){console.error(e);msg.textContent='서명을 저장하지 못했어요.';msg.className='msg err';return null;}}
 function signPanel(){const k=myKey();if(!k||!S.me)return null;const m=h('div',{class:'msg'}),cur=signOf(k);
-  const save=async blob=>{const s=await uploadSign(blob,m);if(!s)return;try{const old=S.links[S.me]?.sign;await serial('link',()=>S.db.doc('links/'+S.me).set(clone({...(S.links[S.me]||{}),sign:s})));if(old?.id)try{await S.assets.delete(old.id);}catch{}m.textContent='';notice('서명을 저장했어요. 결재란에 이름 대신 서명이 들어가요.');setTimeout(()=>notice(''),3000);alog('권한 변경',null,{x:`${nameK(k)} 서명 등록`});}catch(er){writeErr(er,m);}};
+  const save=async blob=>{const s=await uploadSign(blob,m);if(!s)return;try{const old=S.links[S.me]?.sign;await serial('link',()=>S.db.doc('links/'+S.me).set(clone(signHistPush({...(S.links[S.me]||{}),sign:s},old))));m.textContent='';notice('서명을 저장했어요. 앞으로 하는 결재부터 새 서명이 들어가요. 지난 결재 문서는 그때 서명 그대로예요.');setTimeout(()=>notice(''),3000);alog('권한 변경',null,{x:`${nameK(k)} 서명 등록`});}catch(er){writeErr(er,m);}};
   return h('section',{class:'panel'},h('h2',{},'내 서명'),
-    h('p',{class:'muted small',style:'margin-top:-6px'},'등록하면 결재란과 신청서 서명란에 이름 대신 서명 이미지가 들어가요. 결재 효력은 이 프로그램의 결재 기록으로 정해지고, 서명은 보기 위한 표시예요.'),
+    h('p',{class:'muted small',style:'margin-top:-6px'},'등록하면 결재란에 서명·이름·날짜가, 신청서 서명란에 서명이 들어가요. 서명을 바꾸면 그 뒤 결재부터 새 서명이 쓰이고, 지난 문서는 그때 서명 그대로예요. 결재 효력은 이 프로그램의 결재 기록으로 정해지고, 서명은 보기 위한 표시예요.'),
     h('div',{class:'row',style:'align-items:flex-start;gap:20px'},
       h('div',{},h('div',{class:'small muted',style:'margin-bottom:4px'},'지금 서명'),cur?h('div',{style:'background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;min-width:140px;text-align:center'},signImg(k,'max-height:60px;max-width:200px')):h('div',{class:'muted small'},'등록된 서명이 없어요. (결재란에 이름이 들어가요)'),
-        cur&&S.links[S.me]?.sign?h('div',{style:'margin-top:6px'},armBtn('rmSign','서명 지우기','정말 지울까요?',async()=>{try{const old=S.links[S.me].sign;const l=clone(S.links[S.me]);delete l.sign;await serial('link',()=>S.db.doc('links/'+S.me).set(l));try{await S.assets.delete(old.id);}catch{}}catch(er){writeErr(er);}})):null),
+        cur&&S.links[S.me]?.sign?h('div',{style:'margin-top:6px'},armBtn('rmSign','서명 지우기','정말 지울까요?',async()=>{try{const old=S.links[S.me].sign;const l=signHistPush(clone(S.links[S.me]),old);delete l.sign;await serial('link',()=>S.db.doc('links/'+S.me).set(l));}catch(er){writeErr(er);}})):null),
       h('div',{style:'flex:1;min-width:260px'},h('div',{class:'small muted',style:'margin-bottom:4px'},'마우스나 손가락으로 그리기'),signPad(save,m),
-        h('div',{class:'row',style:'margin-top:8px'},h('label',{class:'btn ghost sm',style:'cursor:pointer'},'서명 이미지 파일 올리기',h('input',{type:'file',accept:'image/png,image/jpeg',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';if(f)save(f);}})),h('span',{class:'small muted'},'배경이 흰색이나 투명한 PNG가 좋아요.')))),m);}
+        h('div',{class:'row',style:'margin-top:8px'},h('label',{class:'btn ghost sm',style:'cursor:pointer'},'서명 이미지 파일 올리기',h('input',{type:'file',accept:'image/png,image/jpeg',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';if(f)save(f);}})),h('span',{class:'small muted'},'배경이 흰색이나 투명한 PNG가 좋아요.')),
+        cur&&S.links[S.me]?.sign?h('div',{class:'row small',style:'margin-top:8px;gap:6px'},h('label',{class:'btn ghost sm',style:'cursor:pointer',title:'지금 서명을 등록하기 전에 결재한 문서에 들어갈 예전 서명'},'예전 서명 되살리기',h('input',{type:'file',accept:'image/png,image/jpeg',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const s=await uploadSign(f,m);if(!s)return;
+          try{const l=clone(S.links[S.me]||{});const to=l.sign?.at||Date.now();l.signHist=[...(l.signHist||[]).filter(x=>!(x.to===to&&!x.at)),{id:s.id,at:0,to}].slice(-20);await serial('link',()=>S.db.doc('links/'+S.me).set(l));m.textContent='예전 서명을 되살렸어요. 지금 서명을 등록하기 전 결재 문서에 예전 서명이 들어가요.';m.className='msg good';}catch(er){writeErr(er,m);}}})),
+          h('span',{class:'muted'},'서명을 바꾸기 전 결재 문서에 예전 서명을 다시 넣을 때만 써요.')):null)),m);}
 // 결재란: 등록한 서명이 있으면 서명, 없으면 빨간 '승인' 도장 + 검정 이름
 const APPROVE_SVG='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#d0021b" stroke-width="7"/><text x="50" y="61" font-size="31" text-anchor="middle" font-weight="700" fill="#d0021b" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif">승인</text></svg>');
-function signOrStamp(k){const s=signImg(k);if(s)return [s];return [h('img',{class:'apv',src:APPROVE_SVG,alt:'승인'}),h('span',{class:'apvn'},nameK(k))];}
+function signOrStamp(k,t){const s=signImg(k,null,t);if(s)return [s,h('span',{class:'apvn'},nameK(k))];return [h('img',{class:'apv',src:APPROVE_SVG,alt:'승인'}),h('span',{class:'apvn'},nameK(k))];}
 function signCells(d){
   const e=ev(d),steps=(e.status==='draft'?(computeSteps(d)||[]):e.steps)||[],cells=[];const au=(d.kind==='in'||damOf(d))&&d.steps?(d.chainBase||baseKey(d)):d.author,auLv=lvl(au);
   const subOk=['pending','approved','rejected','recv','done'].includes(e.status);
   const dam=steps[0]&&steps[0].dam?0:-1;
   const grey=t=>h('small',{style:'color:#888'},t),mark=t=>h('span',{class:'stamp jg'},t);
-  const sgn=(k,t,...lab)=>[...lab.filter(Boolean).map(l=>h('small',{},l)),...signOrStamp(k),h('small',{},mmdd(t))];
-  const auCell=()=>subOk?(d.proxyBy&&au===d.author&&R(d.proxyBy)?[h('small',{},'대리'),...signOrStamp(d.proxyBy),h('small',{},mmdd(e.submitAt))]:sgn(au,e.submitAt)):e.status==='draft'?grey(nameK(au)):'';
+  const sgn=(k,t,...lab)=>[...lab.filter(Boolean).map(l=>h('small',{},l)),...signOrStamp(k,t),h('small',{},mmdd(t))];
+  const auCell=()=>subOk?(d.proxyBy&&au===d.author&&R(d.proxyBy)?[h('small',{},'대리'),...signOrStamp(d.proxyBy,e.submitAt),h('small',{},mmdd(e.submitAt))]:sgn(au,e.submitAt)):e.status==='draft'?grey(nameK(au)):'';
   const auUp=dam!==0&&auLv>=1;
   if(dam===0){const x=e.done[0];cells.push(h('td',{class:'sg'},x?sgn(x.by,x.at,x.v==='no'?'반려':null):e.status==='pending'&&e.idx===0?[h('div',{style:'font-size:9pt'},nameK(steps[0].key)),h('small',{},'결재 대기')]:e.status==='draft'?grey(nameK(steps[0].key)):''));}
   else if(auUp||(DAM_KINDS.includes(d.kind)&&d.dam&&d.dam===d.author))cells.push(slashTd());
@@ -1333,7 +1341,7 @@ function signTable(d,label='결 재'){
 function coopRow(d,span=3){const e=ev(d),co=(e.steps||[]).map((s,i)=>({...s,i})).filter(s=>s.coop);if(!co.length)return null;
   // 협조자마다 칸: 직위(팀) · 도장(서명)+이름 · 날짜. 아직이면 이름만 흐리게
   const cell=s=>{const x=e.done[s.i],who=s.post?(R(s.key)?.pos||''):(R(s.key)?.team||'');
-    return h('div',{class:'sg cop'},h('small',{},who),x?[...(x.v==='ok'?signOrStamp(x.by):[h('b',{},'이견'),h('span',{class:'apvn'},nameK(x.by))]),h('small',{},`${x.v==='ok'?(s.post?'확인':'동의'):'이견'} ${mmdd(x.at)}`)]:[h('span',{class:'apvn',style:'color:#999;font-weight:400'},nameK(s.key)),h('small',{},e.status==='pending'&&e.idx===s.i?'결재 대기':'')]);};
+    return h('div',{class:'sg cop'},h('small',{},who),x?[...(x.v==='ok'?signOrStamp(x.by,x.at):[h('b',{},'이견'),h('span',{class:'apvn'},nameK(x.by))]),h('small',{},`${x.v==='ok'?(s.post?'확인':'동의'):'이견'} ${mmdd(x.at)}`)]:[h('span',{class:'apvn',style:'color:#999;font-weight:400'},nameK(s.key)),h('small',{},e.status==='pending'&&e.idx===s.i?'결재 대기':'')]);};
   return h('tr',{},h('th',{},'협 조'),h('td',{colspan:span,style:'padding:0'},h('div',{class:'coops'},co.map(cell))));}
 function opinions(d){const e=ev(d),out={};(e.steps||[]).forEach((s,i)=>{const x=e.done[i];if(x&&x.note&&!s.coop)out[s.level]=(out[s.level]?out[s.level]+'\n':'')+x.note;});return out;}
 function attachText(d){const a=(d.attach||'').trim();if(a)return a;const f=d.files||[];return f.length?f.map((x,i)=>`${i+1}. ${x.name.replace(/\.[^.]+$/,'')} 1부.`).join('\n')+'  끝.':'';}
@@ -2911,7 +2919,7 @@ function adminStaff(v){{const pl=perfLine();if(pl)v.append(pl);}
       h('td',{},h('input',{type:'email',value:r.email||'',placeholder:'name@kohem.org',style:'width:170px',onchange:e=>set(k,'email',e.target.value.trim().toLowerCase())})),
       h('td',{class:'nw small'},branchById(branchOfKey(k)).name),
       h('td',{class:'small nw'},window.__isM365?(!r.email&&!r.uid?h('span',{style:'color:var(--bad)'},'이메일 없음'):u&&S.links[u]?'✓ 접속함':h('span',{class:'muted'},'아직 접속 전')):u?(S.PS[u]?.name?'✓ '+S.PS[u].name:'✓ 연결됨'):h('span',{class:'muted'},'미연결')),
-      h('td',{class:'nw'},signOf(k)?signImg(k,'height:26px;max-width:80px;vertical-align:middle;background:#fff'):h('span',{class:'muted small'},'없음'),' ',h('label',{class:'btn ghost sm',style:'cursor:pointer',title:'관리자가 대신 등록 (본인이 등록한 서명이 있으면 그게 먼저 쓰여요)'},signOf(k)?'바꾸기':'올리기',h('input',{type:'file',accept:'image/png,image/jpeg',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const mm=h('div',{});const s=await uploadSign(f,mm);if(!s){notice(mm.textContent);return;}writeConfig(c=>{if(c.roster[k])c.roster[k].sign=s;}).then(()=>alog('권한 변경',null,{x:`${r.name} 서명 등록 (관리자)`})).catch(writeErr);}}))),
+      h('td',{class:'nw'},signOf(k)?signImg(k,'height:26px;max-width:80px;vertical-align:middle;background:#fff'):h('span',{class:'muted small'},'없음'),' ',h('label',{class:'btn ghost sm',style:'cursor:pointer',title:'관리자가 대신 등록 (본인이 등록한 서명이 있으면 그게 먼저 쓰여요)'},signOf(k)?'바꾸기':'올리기',h('input',{type:'file',accept:'image/png,image/jpeg',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const mm=h('div',{});const s=await uploadSign(f,mm);if(!s){notice(mm.textContent);return;}writeConfig(c=>{if(c.roster[k]){signHistPush(c.roster[k],c.roster[k].sign);c.roster[k].sign=s;}}).then(()=>alog('권한 변경',null,{x:`${r.name} 서명 등록 (관리자)`})).catch(writeErr);}}))),
       h('td',{class:'nw'},u&&r.uid?h('button',{class:'btn ghost sm',type:'button',onclick:()=>set(k,'uid',null)},'연결 해제'):null,h('button',{class:'btn ghost sm',type:'button',title:'퇴사하면 새 문서에서 빠져요. 지난 문서는 개인정보 보호 탭에서 권한을 회수해요.',onclick:()=>{set(k,'left',!r.left);if(!r.left)notice(`${r.name}님을 퇴사 처리했어요. 관리 › 개인정보 보호에서 지난 문서 권한도 회수해 주세요.`);}},r.left?'퇴사 취소':'퇴사 처리'),armBtn('rm'+k,'빼기','정말 뺄까요?',()=>writeConfig(c=>{delete c.roster[k];if(Array.isArray(c.rosterOrder))c.rosterOrder=c.rosterOrder.filter(x=>x!==k);}).catch(writeErr))));return tr;}))):h('p',{class:'empty'},'아직 명단이 없어요. 위에서 휴가 관리 이관 파일을 불러오세요.')));
   // 직위
   v.append(h('section',{class:'panel'},h('h2',{},'직위와 결재 단계'),h('p',{class:'muted small',style:'margin-top:-6px'},'결재 칸(담당·팀장·국(원)장·상무·이사장) 중 어느 칸을 맡는지 정해요. 상임이사는 상무 칸이에요.'),
@@ -3063,7 +3071,7 @@ function nameStamp(k,size){const n=String(nameK(k)||'').replace(/\s/g,'');const 
   const txt=ch.length<=3?`<text x="50" y="${ch.length===2?58:50}" font-size="${ch.length===2?30:24}" text-anchor="middle" font-weight="700" fill="#d0021b" font-family="Malgun Gothic,sans-serif">${ch.join('').replace(/[<>&]/g,'')}</text><text x="50" y="80" font-size="20" text-anchor="middle" font-weight="700" fill="#d0021b" font-family="Malgun Gothic,sans-serif">${ch.length===2?'':'인'}</text>`:`<text x="50" y="58" font-size="20" text-anchor="middle" font-weight="700" fill="#d0021b" font-family="Malgun Gothic,sans-serif">${n.replace(/[<>&]/g,'')}</text>`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#d0021b" stroke-width="6"/>${txt}</svg>`;
   return h('img',{class:'sig stamp-auto',src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),alt:nameK(k)+' 도장',style:`display:inline-block;height:${sz};width:${sz};vertical-align:middle;mix-blend-mode:multiply`});}
-const applicantSeal=d=>ev(d).status==='draft'?'(인)':d.proxyBy&&R(d.proxyBy)?h('span',{},h('small',{style:'margin-right:4px'},`(대리 등록 ${nameK(d.proxyBy)})`),signImg(d.proxyBy,'display:inline-block;height:11mm;max-width:40mm;vertical-align:middle')||nameStamp(d.proxyBy)):(signImg(d.author,'display:inline-block;height:11mm;max-width:40mm;vertical-align:middle')||nameStamp(d.author));
+const applicantSeal=d=>ev(d).status==='draft'?'(인)':d.proxyBy&&R(d.proxyBy)?h('span',{},h('small',{style:'margin-right:4px'},`(대리 등록 ${nameK(d.proxyBy)})`),signImg(d.proxyBy,'display:inline-block;height:11mm;max-width:40mm;vertical-align:middle',ev(d).submitAt||d.submittedAt)||nameStamp(d.proxyBy)):(signImg(d.author,'display:inline-block;height:11mm;max-width:40mm;vertical-align:middle',ev(d).submitAt||d.submittedAt)||nameStamp(d.author));
 const signLine=(d,label='신 청 자')=>h('div',{style:'text-align:right;margin-top:8mm;font-size:11pt'},h('div',{},dot(d.draftDate||'')),h('div',{style:'margin-top:3mm'},`${label} :   `,h('b',{style:'letter-spacing:.3em'},nameK(d.author)),'   ',applicantSeal(d)));
 const smallNote=t=>h('p',{style:'font-size:9pt;margin:2mm 0 0'},t);
 const dateIn=(d,f,label,cls='f s1')=>h('label',{class:cls},label,h('input',{type:'date',id:'e_'+f,value:d[f]||'',oninput:e=>d[f]=e.target.value}));
