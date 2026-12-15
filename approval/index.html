@@ -582,6 +582,7 @@ table.t tr:last-child td{border-bottom:0}
 table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--bg)}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
+.paper img.sig,.paper img.apv,.paper img.seal,img.sig,img.seal{pointer-events:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .hm-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .hm-k{background:var(--surface,#fff);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}.hm-k>span{color:var(--muted);font-size:12px}.hm-k>b{display:block;font-size:24px;margin:2px 0}.hm-k>small{color:var(--muted);font-size:12px;display:block}
 .hm-bar{height:8px;background:var(--bg);border-radius:6px;overflow:hidden;margin:4px 0}.hm-bar i{display:block;height:100%;background:#2E6B3F}
@@ -753,7 +754,10 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.15 (v87)';
+// 서명·도장·직인 이미지는 우클릭 저장·끌어다 놓기를 막는다 (도용 방지)
+document.addEventListener('contextmenu',e=>{const el=e.target;if(el&&el.closest&&el.closest('img.sig,img.apv,img.seal,.sg'))e.preventDefault();},true);
+document.addEventListener('dragstart',e=>{const el=e.target;if(el&&el.tagName==='IMG'&&el.matches('img.sig,img.apv,img.seal'))e.preventDefault();},true);
+const APP_VER='2026.12.15 (v88)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -1259,7 +1263,7 @@ function signOf(k,t){if(!k)return null;const {own,adm}=signsOf(k);
   const pick=a=>{if(t==null){const c=a.filter(s=>!s.to);return c[c.length-1]||null;}let b=null;for(const s of a)if((s.at||0)<=t&&(!s.to||t<s.to)&&(!b||(s.at||0)>=(b.at||0)))b=s;return b;};
   return pick(own)||pick(adm);}
 const signHistPush=(o,old)=>{if(old&&old.id)o.signHist=[...(o.signHist||[]),{...old,to:Date.now()}].slice(-20);return o;};
-function signImg(k,style,t){const s=signOf(k,t);if(!s)return null;const img=h('img',{class:'sig',src:blobSrc(s.id),alt:nameK(k)+' 서명',style:style||''});img.onerror=()=>img.replaceWith(h('b',{},nameK(k)));return img;}
+function signImg(k,style,t){const s=signOf(k,t);if(!s)return null;const img=h('img',{class:'sig',src:blobSrc(s.id),alt:nameK(k)+' 서명',style:style||'',draggable:false});img.onerror=()=>img.replaceWith(h('b',{},nameK(k)));return img;}
 async function trimCanvas(c){const x=c.getContext('2d'),{width:w,height:hh}=c,px=x.getImageData(0,0,w,hh).data;let t=hh,l=w,r=0,b=0;
   for(let y=0;y<hh;y++)for(let i=0;i<w;i++){if(px[(y*w+i)*4+3]>10){if(y<t)t=y;if(y>b)b=y;if(i<l)l=i;if(i>r)r=i;}}
   if(r<=l||b<=t)return null;const pd=8,o=document.createElement('canvas');o.width=r-l+pd*2;o.height=b-t+pd*2;o.getContext('2d').drawImage(c,l-pd,t-pd,o.width,o.height,0,0,o.width,o.height);
@@ -1484,7 +1488,7 @@ function paperOut(d,mode){
     att?h('table',{class:'att'},h('tr',{},h('th',{},'붙임'),h('td',{},att))):null,
     sender);
   if(send&&ok&&d.noSeal)sn.append(h('span',{style:'font-size:9pt;margin-left:4mm;border:.3mm solid #333;padding:0 1.5mm;vertical-align:middle;font-weight:400'},'직인생략'));
-  if(send&&ok&&seal&&seal.id&&!d.noSeal)sn.append(h('img',{src:blobSrc(seal.id),alt:'직인'}));
+  if(send&&ok&&seal&&seal.id&&!d.noSeal)sn.append(h('img',{class:'seal',src:blobSrc(seal.id),alt:'직인'}));
   p.append(gyeolmun(d,org,e));
   if(!send){p.append(h('div',{style:'margin-top:6mm'},signTable(d)));const co=coopRow(d,1);if(co)p.append(h('table',{style:'margin-top:-.3mm'},h('colgroup',{},h('col',{style:'width:20mm'}),h('col',{})),co));}
   return p;
@@ -2979,7 +2983,7 @@ function adminSeal(v){adminGmArt(v);
     v.append(h('section',{class:'panel'},h('h2',{},`${b.name}${hq&&b.name!=='재단'?' (재단)':''}`),
       h('div',{class:'grid'},[['name','기관명 (공문 맨 위)','f s3'],['head','발신 명의','f s3'],['addr','주소','f s3'],['tel','전화','f s1'],['fax','전송','f s1'],['zip','우편번호','f s1'],['url','홈페이지','f s3'],['email','이메일','f s3']].map(([k,t,cls])=>h('label',{class:cls},t,h('input',{value:f[k]||'',placeholder:k==='head'?(hq?'예: 사회복지법인 한국혈우재단 이사장':`예: 한국혈우재단 ${b.name}장`):'',oninput:e=>f[k]=e.target.value}))),
         h('div',{class:'f s6',style:'flex-direction:row;justify-content:flex-end;align-items:center;gap:8px'},om,h('button',{class:'btn sm',type:'button',disabled:S.readOnly,onclick:async()=>{try{await writeConfig(c=>{if(hq)c.org={...(c.org||{}),...f};else{c.branchOrg=c.branchOrg||{};c.branchOrg[b.id]={...f};}});om.textContent='저장했어요.';om.className='msg good';}catch(er){writeErr(er,om);}}},'기관 정보 저장'))),
-      h('div',{class:'row',style:'margin-top:12px'},h('span',{class:'small',style:'min-width:70px'},'직인'),bo.seal?.id?h('img',{src:blobSrc(bo.seal.id),alt:b.name+' 직인',style:'width:80px;height:80px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px'}):h('span',{class:'muted small'},hq?'아직 재단 직인이 없어요.':`아직 ${b.name} 직인이 없어요. 없으면 발송용에 직인이 찍히지 않아요 (재단 직인으로 대신 찍지 않아요).`),
+      h('div',{class:'row',style:'margin-top:12px'},h('span',{class:'small',style:'min-width:70px'},'직인'),bo.seal?.id?h('img',{class:'seal',src:blobSrc(bo.seal.id),alt:b.name+' 직인',style:'width:80px;height:80px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px'}):h('span',{class:'muted small'},hq?'아직 재단 직인이 없어요.':`아직 ${b.name} 직인이 없어요. 없으면 발송용에 직인이 찍히지 않아요 (재단 직인으로 대신 찍지 않아요).`),
         h('label',{class:'btn sm',style:'cursor:pointer'},bo.seal?.id?'직인 바꾸기':'직인 올리기',h('input',{type:'file',accept:'image/png,image/jpeg,image/svg+xml',hidden:true,onchange:async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;const [a]=await uploadFiles([fl],m,{plain:true});if(a)try{await setSeal({id:a.id,name:fl.name,at:Date.now()});m.textContent='직인을 저장했어요.';m.className='msg good';}catch(er){writeErr(er,m);}}})),
         bo.seal?.id?armBtn('rmSeal'+b.id,'직인 빼기','정말 뺄까요?',()=>setSeal(null).catch(writeErr)):null,m)));}
 }
