@@ -753,7 +753,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
   let ev=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;const b=document.getElementById('pwaInstall');if(b){b.hidden=false;b.onclick=async()=>{b.hidden=true;try{ev.prompt();await ev.userChoice;}catch(er){}ev=null;};}});
   window.addEventListener('appinstalled',()=>{const b=document.getElementById('pwaInstall');if(b)b.hidden=true;});})();
 /* ================= 프로그램 버전 (고칠 때마다 올림) ================= */
-const APP_VER='2026.12.14 (v86)';
+const APP_VER='2026.12.15 (v87)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -817,7 +817,7 @@ const DEF_POS=[{name:'담당',level:0},{name:'팀장',level:1},{name:'국장',le
 const DEF_BRANCHES=[{id:'hq',name:'재단',prefix:'혈우'},{id:'se',name:'서울의원',prefix:'혈우(서울)'},{id:'gj',name:'광주의원',prefix:'혈우(광주)'},{id:'bs',name:'부산의원',prefix:'혈우(부산)'}];
 const DEF_DEPTS=[{id:'d1',name:'기획관리팀'},{id:'d2',name:'복지지원팀'},{id:'d3',name:'진료실'},{id:'d4',name:'간호사실'},{id:'d5',name:'진료지원팀'},{id:'d6',name:'광주의원'},{id:'d7',name:'부산의원'}];
 const DEF_ORG={name:'사회복지법인 한국혈우재단',addr:'서울시 서초구 사임당로 70(서초동)',tel:'(02)3473-6100',fax:'3473-6644',zip:'06641',head:'사회복지법인 한국혈우재단 이사장'};
-const KINDS={gian:{label:'기안',short:'기안',desc:'일반 품의·내부결재'},buy:{label:'물품구입결의서',short:'물품결의',desc:'품목·금액에 따라 전결 자동 지정'},out:{label:'발신 공문',short:'발신',desc:'결재 후 시행문 출력, 전자 직인'},in:{label:'수신 공문',short:'수신',desc:'접수 등록·담당 배정·공람'},etc:{label:'기타 결재',short:'기타',desc:'파일을 올려 결재받기 (문서번호 없음)'}};
+const KINDS={gian:{label:'기안',short:'기안',desc:'일반 품의·내부결재'},buy:{label:'물품구입결의서',short:'물품결의',desc:'품목·금액에 따라 전결 자동 지정'},out:{label:'발신 공문',short:'발신',desc:'결재 후 시행문 출력, 전자 직인'},in:{label:'수신 공문',short:'수신',desc:'접수 등록·담당 배정·공람'},etc:{label:'기타 결재',short:'기타',desc:'내용이나 파일로 결재받기 (문서번호 없음)'}};
 const STATUS={draft:'임시저장',pending:'결재 중',approved:'결재 완료',rejected:'반려',withdrawn:'회수',imported:'이관',recv:'처리 중',done:'처리 완료'};
 const KEEP=['영구','10년','3년'];   // 문서관리규정 제34조: 제1종 영구, 제2종 10년, 제3종 3년
 const KEEP_LABEL={'영구':'영구 (제1종)','10년':'10년 (제2종)','3년':'3년 (제3종)'};
@@ -1427,6 +1427,11 @@ async function pdfOffscreen(el){const hd=h('div',{style:'position:fixed;left:-12
 function printPaper(el){const area=h('div',{id:'printArea'},el.cloneNode(true));document.body.append(area);document.body.classList.add('printing');
   let gone=false;const done=()=>{if(gone)return;gone=true;document.body.classList.remove('printing');area.remove();window.removeEventListener('afterprint',done);};window.addEventListener('afterprint',done);
   waitImgs(area).then(()=>{try{window.print();}catch(e){done();notice('이 화면에서는 인쇄 창을 열 수 없어요. PDF로 내려받아 인쇄해 주세요.');}setTimeout(done,60000);});}
+// 첨부까지 합친 PDF를 화면에 보이지 않는 틀에 열어 바로 인쇄 창을 띄운다 (안 되면 새 탭으로 열어 줌)
+function printPdf(blob){const url=URL.createObjectURL(blob);const fr=h('iframe',{style:'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0',src:url});
+  const open=()=>{const w=window.open(url,'_blank');if(!w)notice('팝업이 막혀 인쇄 창을 열지 못했어요. [PDF 내려받기 (첨부 포함)]으로 내려받아 인쇄해 주세요.');};
+  fr.onload=()=>{setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print();}catch(e){console.warn(e);open();}},300);};
+  document.body.append(fr);setTimeout(()=>{fr.remove();URL.revokeObjectURL(url);},10*60e3);}
 function outPrintPanel(d,paper,fname){const e=ev(d),ok=e.status==='approved',pm=h('div',{class:'msg'}),files=d.files||[];
   const mk=async(el,name,btn,label)=>{btn.disabled=true;pm.textContent='PDF 만드는 중…';pm.className='msg';
     try{let blob=el===paper?await pdfBlobOf(paper):await pdfOffscreen(el),skipped=[];if(files.length){const r=await mergeWithAttachments(blob,files);blob=r.blob;skipped=r.skipped;}
@@ -1717,7 +1722,7 @@ function editor(){
   if(d.kind==='etc'){
     form.append(fld('보존기간',h('select',{id:'e_keep',onchange:e=>d.keep=e.target.value},KEEP.map(k=>h('option',{value:k,selected:normKeep(d.keep||keepDef('etc'))===k},KEEP_LABEL[k]))),'f'),
       d.otsum?h('p',{class:'notice small f s6',style:'margin:0'},`시간외 근무자 현황 ${d.otsum.rows.length}명 · 합계 ${d.otsum.total}시간이 결재 문서 본문으로 들어가요. 미리보기로 확인하세요.`):null,
-      fld(d.otsum?'덧붙일 말 (선택)':'내용 (선택)',inp('body',{tag:'textarea',rows:d.otsum?3:5,placeholder:'결재받을 내용을 간단히 적어 주세요. 파일만 올려도 돼요.'}),'f s6'));
+      fld(d.otsum?'덧붙일 말 (선택)':'내용',inp('body',{tag:'textarea',rows:d.otsum?3:8,placeholder:'결재받을 내용을 적어 주세요. 내용만 적어도 되고, 파일만 올려도 돼요.'}),'f s6'));
     form.append(rulePicker(d,refreshSteps));
   }
   if(d.kind==='buy'){
@@ -1745,7 +1750,7 @@ function editor(){
   // 첨부
   const fl=h('div',{});const drawFiles=()=>fl.replaceChildren(fileChips(d.files,i=>{d.files.splice(i,1);drawFiles();}));drawFiles();
   const fmsg=h('div',{class:'msg'});
-  form.append(h('div',{class:'f s6'},h('span',{},d.kind==='etc'?'결재받을 파일 (꼭 1개 이상 · PDF·사진은 화면에서 바로 보여요 · 개당 14MB)':'첨부파일 (견적서·스캔본 등, 개당 14MB)'),h('div',{class:'row'},h('label',{class:'btn ghost sm',style:'cursor:pointer'},'파일 고르기',h('input',{type:'file',multiple:true,hidden:true,onchange:async e=>{const l=[...e.target.files];e.target.value='';d.files.push(...await uploadFiles(l,fmsg));drawFiles();}})),fmsg),fl));
+  form.append(h('div',{class:'f s6'},h('span',{},d.kind==='etc'?'결재받을 파일 (선택 · PDF·사진은 화면에서 바로 보여요 · 개당 14MB)':'첨부파일 (견적서·스캔본 등, 개당 14MB)'),h('div',{class:'row'},h('label',{class:'btn ghost sm',style:'cursor:pointer'},'파일 고르기',h('input',{type:'file',multiple:true,hidden:true,onchange:async e=>{const l=[...e.target.files];e.target.value='';d.files.push(...await uploadFiles(l,fmsg));drawFiles();}})),fmsg),fl));
   // 번호 끼워넣기
   const insBox=h('details',{class:'f s6',open:!!d.insertAfter},h('summary',{class:'small',style:'cursor:pointer'},'사후 문서라 기존 번호 사이에 넣기 (가지번호)'),
     h('div',{class:'row',style:'margin-top:6px'},h('span',{class:'small'},`${yy(d.yr)}-`),h('input',{id:'e_after',type:'number',min:1,style:'width:100px',value:d.insertAfter||'',oninput:e=>d.insertAfter=Number(e.target.value)||null}),h('span',{class:'small muted'},`번 뒤에 ${yy(d.yr)}-001-01처럼 붙여요. 비우면 다음 번호를 받아요.`)));
@@ -1758,7 +1763,7 @@ function editor(){
     if(submit&&DAM_KINDS.includes(d.kind)){const dm=(C().formDam||{})[d.kind];if(dm&&R(dm)&&!R(dm).left)d.dam=dm;else delete d.dam;d.chainBase=baseKey(d);}
     if(submit&&FORMS[d.kind]){const er=FORMS[d.kind].check(d);if(er){msg.textContent=er;msg.className='msg err';return;}}
     if(!d.title.trim()){msg.textContent='제목을 넣어 주세요.';msg.className='msg err';return;}
-    if(submit&&d.kind==='etc'&&!(d.files||[]).length){msg.textContent='결재받을 파일을 올려 주세요.';msg.className='msg err';return;}
+    if(submit&&d.kind==='etc'&&!d.otsum&&!(d.files||[]).length&&!String(d.body||'').trim()){msg.textContent='내용을 적거나 결재받을 파일을 올려 주세요.';msg.className='msg err';return;}
     if(!piiGate(piiPairsOfDoc(d),msg,piiSt))return;
     if(submit){const s=computeSteps(d);if(!s){msg.textContent=d.kind==='buy'?'품목과 금액을 넣어 주세요.':'전결 기준을 골라 주세요.';msg.className='msg err';return;}
       if(d.kind==='buy'&&!(buyTotal(d)>0)){msg.textContent='품목의 수량과 단가를 넣어 주세요.';msg.className='msg err';return;}
@@ -1818,7 +1823,10 @@ function docView(d){if(d._locked)return lockedView(d);if(d._lazy){fullDoc(d.id).
   const fname=`${KINDS[d.kind].short}_${noText(d)||'번호없음'}_${(d.title||'').slice(0,30)}.pdf`.replace(/[\\/:*?"<>|]/g,'_');
   const pm=h('div',{class:'msg'});
   if(d.kind==='out')side.append(outPrintPanel(d,paper,fname));else side.append(h('section',{class:'panel acts'},h('h2',{style:'margin:0'},'문서'),
-    h('button',{class:'btn',type:'button',onclick:()=>printPaper(paper)},'인쇄'),
+    (d.files||[]).length?h('button',{class:'btn',type:'button',onclick:async ev2=>{ev2.target.disabled=true;pm.textContent='인쇄 준비 중… (첨부파일을 붙이는 중)';pm.className='msg';
+        try{const r=await mergeWithAttachments(await pdfBlobOf(paper),d.files);printPdf(r.blob);pm.textContent=r.skipped.length?`${r.skipped.join(', ')}은(는) 인쇄에 붙일 수 없어 '첨부파일 원본'에서 따로 열어 인쇄해 주세요.`:'';pm.className=r.skipped.length?'msg err':'msg';}
+        catch(er){console.error(er);pm.textContent='첨부를 붙여 인쇄하지 못했어요. [문서만 인쇄] 후 첨부파일을 따로 인쇄해 주세요.';pm.className='msg err';}finally{ev2.target.disabled=false;}}},'인쇄 (첨부 포함)'):null,
+    h('button',{class:(d.files||[]).length?'btn ghost':'btn',type:'button',onclick:()=>printPaper(paper)},(d.files||[]).length?'문서만 인쇄':'인쇄'),
     (d.files||[]).length?h('button',{class:'btn',type:'button',onclick:async ev2=>{ev2.target.disabled=true;pm.textContent='PDF 만드는 중… (첨부파일을 붙이는 중)';pm.className='msg';
         try{const main=await pdfBlobOf(paper);const r=await mergeWithAttachments(main,d.files);const saved=await saveBlob(fname,r.blob);
           pm.textContent=saved?(r.skipped.length?`문서와 첨부 ${r.added.length}개를 한 PDF로 내려받았어요. ${r.skipped.join(', ')}은(는) PDF에 붙일 수 없어 '첨부파일 원본'에서 따로 내려받아 주세요.`:`문서와 첨부 ${r.added.length}개를 한 PDF로 내려받았어요.`):'';pm.className=r.skipped.length?'msg err':'msg good';}
@@ -2867,7 +2875,7 @@ function viewHome(v){const k=myKey(),T=TODAY(),lvS=(window.khfPortal&&khfPortal.
     return h('div',{class:'dc'+(d===T?' today':'')},h('span',{class:'dn'},dd.getDate()),es.slice(0,4).map(x=>h('span',{class:'hm-ev'+(x.trip?' trip':'')+(x.st==='pending'?' pend':''),title:`${x.name} ${x.lbl}${x.unit==='am'?' (오전)':x.unit==='pm'?' (오후)':x.unit==='hour'?' (시간)':''}${x.st==='pending'?' · 결재 중':''}`},h('b',{},x.name),h('span',{},x.lbl+(x.unit==='am'?'(오전)':x.unit==='pm'?'(오후)':'')))),es.length>4?h('span',{class:'hm-more'},`+${es.length-4}`):null);}));
   // 내 최근 문서
   const recent=[...mine.map(d=>({t:d.title||KINDS[d.kind]?.label||'문서',st:HM_ST[ev(d).status]||'',at:d.updatedAt||d.createdAt||0,tag:'전자결재',cls:'ea',open:d.id})),...((lvS?.my)||[]).map(x=>({t:x.t,st:x.st,at:x.d||0,tag:lvTrip(x)?'출장':'휴가',cls:lvTrip(x)?'trip':'lv'}))].sort((a,b)=>b.at-a.at).slice(0,5);
-  const right=h('section',{class:'panel'},h('div',{class:'hm-h'},h('h2',{},`팀 캘린더 · ${md.getMonth()+1}월 ${Math.ceil((md.getDate()+((new Date(md.getFullYear(),md.getMonth(),1).getDay()+6)%7))/7)}주`),h('a',{href:LV_URL},'캘린더 ›')),
+  const right=h('section',{class:'panel'},h('div',{class:'hm-h'},h('h2',{},`팀 캘린더 · ${md.getMonth()+1}월 ${Math.ceil((md.getDate()+((new Date(md.getFullYear(),md.getMonth(),1).getDay()+6)%7))/7)}주`),h('a',{href:LV_URL+'#cal'},'캘린더 ›')),
     H.list?cal:h('p',{class:'muted small'},H.err?'휴가관리 일정을 읽지 못했어요.':'휴가관리 일정을 불러오는 중…'),
     h('div',{class:'hm-h',style:'margin-top:18px'},h('h2',{},'내 최근 문서'),h('a',{href:'#mine',onclick:e=>{e.preventDefault();go('mine');}},'내 문서 ›')),
     recent.length?h('div',{},recent.map(x=>h('div',{class:'hm-row'+(x.open?' click':''),onclick:x.open?()=>go('mine',{open:x.open}):null},h('span',{class:'hm-tag '+x.cls},x.tag),h('div',{class:'hm-t'},x.t,h('small',{},[x.st,x.at?mmdd(x.at):''].filter(Boolean).join(' · ')))))):h('p',{class:'empty'},'최근 문서가 없어요.'));
