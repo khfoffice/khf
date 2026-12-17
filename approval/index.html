@@ -757,7 +757,7 @@ td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
 // 서명·도장·직인 이미지는 우클릭 저장·끌어다 놓기를 막는다 (도용 방지)
 document.addEventListener('contextmenu',e=>{const el=e.target;if(el&&el.closest&&el.closest('img.sig,img.apv,img.seal,.sg'))e.preventDefault();},true);
 document.addEventListener('dragstart',e=>{const el=e.target;if(el&&el.tagName==='IMG'&&el.matches('img.sig,img.apv,img.seal'))e.preventDefault();},true);
-const APP_VER='2026.12.15 (v88)';
+const APP_VER='2026.12.17 (v89)';
 (function(){const put=()=>{const el=document.getElementById('appVer');if(el)el.textContent='버전 '+APP_VER;};put();document.addEventListener('DOMContentLoaded',put);
   // M365 버전: 서버에 새 버전이 올라왔는지 확인 (열 때 + 30분마다)
   // 새 버전이 올라와 있으면 '업데이트 중' 화면을 보여 주고 자동으로 새 버전을 연다 (작성 중인 글이 있으면 끝날 때까지 기다림)
@@ -1567,8 +1567,10 @@ function viewInbox(v){
 }
 /* 내가 처리한 문서: 기안자(사람)별로 나눠 보기 */
 function doneByMePanel(k){
-  const myAt=d=>Math.max(0,...ev(d).done.filter(x=>x.by===k).map(x=>x.at||0));
-  const all=Object.values(S.docs).filter(d=>!d.deleted&&ev(d).done.some(x=>x.by===k)).sort((x,y)=>myAt(y)-myAt(x));
+  // 내 결재 기록(이전 차수 포함)으로 찾는다: 반려 뒤 다시 올라온 문서도 계속 보이게
+  const mine={};for(const [kk,x] of Object.entries(S.dec[S.me]?.d||{})){const j=kk.lastIndexOf(':');const id=kk.slice(0,j),slot=kk.slice(j+1);if(/^\d+$/.test(slot)&&(x.v==='ok'||x.v==='no'))mine[id]=Math.max(mine[id]||0,x.at||0);}
+  const myAt=d=>Math.max(mine[d.id]||0,...ev(d).done.filter(x=>x.by===k).map(x=>x.at||0));
+  const all=Object.values(S.docs).filter(d=>!d.deleted&&(mine[d.id]||ev(d).done.some(x=>x.by===k))).sort((x,y)=>myAt(y)-myAt(x));
   const sec=h('section',{class:'panel'},h('h2',{},'내가 처리한 문서',h('span',{class:'muted',style:'font-weight:400;margin-left:6px'},all.length)));
   if(!all.length){sec.append(h('p',{class:'empty'},'아직 처리한 문서가 없어요.'));return sec;}
   const groups=new Map();for(const d of all){const a=d.author||'?';if(!groups.has(a))groups.set(a,[]);groups.get(a).push(d);}
@@ -1578,7 +1580,8 @@ function doneByMePanel(k){
   const chip=(id,label,n)=>h('button',{type:'button',class:'chip',style:'cursor:pointer;font:inherit;font-size:13px;padding:4px 10px'+(sel===id?';background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600':''),'aria-pressed':sel===id?'true':'false',onclick:()=>pick(id)},label,h('span',{style:'opacity:.75;margin-left:4px'},n));
   const ps=h('select',{id:'doneBy','aria-label':'기안자 고르기',onchange:e=>pick(e.target.value)},h('option',{value:'all'},`전체 (${all.length})`),people.map(p=>h('option',{value:p,selected:sel===p},`${nameK(p)}${R(p)?.team?' · '+R(p).team:''} (${groups.get(p).length})`)));
   sec.append(h('div',{class:'row',style:'margin-bottom:12px;gap:6px'},chip('all','전체',all.length),people.slice(0,12).map(p=>chip(p,nameK(p),groups.get(p).length)),people.length>12?ps:null));
-  const tbl=list=>h('div',{class:'tbl'},h('table',{class:'t'},h('tr',{},['종류','제목','결재선','금액','처리일','상태'].map(t=>h('th',{},t))),list.map(d=>{const r=docRow(d,['line']);const at=myAt(d);r.insertBefore(h('td',{class:'nw small'},at?dot(ymd(new Date(at))):''),r.lastChild);return r;})));
+  const tbl=list=>h('div',{class:'tbl'},h('table',{class:'t'},h('tr',{},['종류','제목','결재선','금액','처리일','상태'].map(t=>h('th',{},t))),list.flatMap(d=>{const r=docRow(d,['line']);const at=myAt(d);r.insertBefore(h('td',{class:'nw small'},at?dot(ymd(new Date(at))):''),r.lastChild);const rj=ev(d).status==='rejected'?rejectOf(ev(d)):null;
+    return rj?[r,h('tr',{},h('td',{colspan:6,class:'small',style:'color:var(--bad);padding-top:0;border-top:0'},`↳ 반려 ${nameK(rj.by)} · ${dot(ymd(new Date(rj.at)))}${rj.note?' — 사유: '+rj.note:''}`))]:[r];})));
   const head=p=>{const l=groups.get(p),r=R(p)||{};return h('div',{class:'row between',style:'margin:18px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)'},
     h('div',{},h('b',{style:'font-size:15px'},nameK(p)),h('span',{class:'muted small',style:'margin-left:8px'},[r.pos,r.team].filter(Boolean).join(' · ')),h('span',{class:'small',style:'margin-left:8px'},`${l.length}건`)),
     sel==='all'&&l.length>5?h('button',{type:'button',class:'btn ghost sm',onclick:()=>pick(p)},'전체 보기'):null);};
@@ -1803,6 +1806,7 @@ function docView(d){if(d._locked)return lockedView(d);if(d._lazy){fullDoc(d.id).
     h('button',{type:'button',class:'btn ghost sm',onclick:()=>go(S.tab)},'목록으로')),lineEl(d)?h('div',{style:'margin-top:10px'},lineEl(d)):null,
     (()=>{const rjs=(d.log||[]).filter(l=>l.st==='rejected');if(!rjs.length||e.status==='draft')return null;
       return h('div',{class:'notice',style:'margin-top:10px;border-color:var(--bad)'},h('b',{},`재신청 문서예요 (반려 ${rjs.length}회)`),...rjs.map(l=>h('div',{class:'small',style:'margin-top:4px;white-space:pre-wrap'},rejectText(l)+`  → ${dot(ymd(new Date(l.at)))} 다시 올림`)));})(),
+    (()=>{const rj=e.status==='rejected'?rejectOf(e):null;if(!rj)return null;return h('div',{class:'notice',style:'margin-top:10px;border-color:var(--bad);background:var(--bad-soft)'},h('b',{},`반려됐어요 — ${nameK(rj.by)} · ${new Date(rj.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}`),h('div',{style:'margin-top:4px;white-space:pre-wrap'},rj.note?'사유: '+rj.note:'(사유 없음)'));})(),
     PRINT_KINDS.includes(d.kind)&&e.status==='approved'&&isAuthor?h('div',{class:'notice',style:'margin-top:10px'},PRINT_NOTE+' 오른쪽 출력 메뉴의 인쇄나 PDF 내려받기를 쓰면 돼요.'):null);
   // 결재 행동
   const act=canAct(d);
@@ -1813,12 +1817,20 @@ function docView(d){if(d._locked)return lockedView(d);if(d._lazy){fullDoc(d.id).
       try{const nt=note.value.trim();const huOn=v==='ok'&&canHu&&!!$('huChk')?.checked;if(huOn&&!nt){m.textContent='먼저 시행하는 긴급 사유를 의견에 적어 주세요.';m.className='msg err';return;}await writeDec({[`${d.id}:${e.idx}`]:{v,sig:e.sig,at:Date.now(),as:act==='proxy'?st.key:undefined,hu:huOn||undefined}});if(nt)await patchDoc(d.id,{notes:{...(d.notes||{}),[e.idx]:{note:nt,sig:e.sig}}});mailAfterDecide(d,e,v,huOn,nt);notice(v==='ok'?(st.coop?'협조했어요.':'결재했어요.'):'반려했어요.');setTimeout(()=>notice(''),2500);go('inbox');}catch(er){writeErr(er,m);}};
     side.append(h('section',{class:'panel acts'},h('h2',{style:'margin:0'},e.hugyeol?'후결 (먼저 시행된 문서)':act==='proxy'?`대결 (${nameK(st.key)} 부재)`:st.post?'협조 (결재 끝난 문서 확인)':st.coop?'협조':`${LV[st.level]} 결재${st.final?' · 전결':''}`),note,huBox,m,
       h('div',{class:'row'},h('button',{class:'btn ok',type:'button',disabled:S.readOnly,onclick:()=>decide('ok')},st.post?'확인':st.coop?'동의':'결재'),h('button',{class:'btn bad',type:'button',disabled:S.readOnly,onclick:()=>decide('no')},st.coop?'이견(반려)':'반려'))));}
+  {const fu=finalUndo(d,e,k);if(fu&&!S.readOnly){const used=FORMS[d.kind]&&msumIncluded(d.id);const rn=h('textarea',{placeholder:'반려 사유 (꼭 적어 주세요)',rows:2,value:(S.fuNote||{})[d.id]||'',oninput:e2=>{S.fuNote={...(S.fuNote||{}),[d.id]:e2.target.value};}}),rm=h('div',{class:'msg'});
+    side.append(h('section',{class:'panel acts'},h('h2',{style:'margin:0'},'결재 후 반려 (전결권자)'),
+      used?h('p',{class:'small muted',style:'margin:0'},`지급 결의 기안(${used.title||''})에 이미 들어가 있어 반려할 수 없어요. 그 기안을 먼저 반려·회수해 주세요.`):[
+      h('p',{class:'small muted',style:'margin:0'},'결재를 마친 뒤에도 전결권자는 반려로 바꿀 수 있어요. 기안자와 앞서 결재한 사람에게 알림이 가요.'+(d.no?' 이미 받은 문서번호는 그대로 남아요.':'')),rn,rm,
+      armBtn('fu'+d.id,'반려로 바꾸기','정말 반려할까요?',async()=>{const nt=String((S.fuNote||{})[d.id]||'').trim();if(!nt){notice('반려 사유를 적어 주세요.');setTimeout(()=>notice(''),2500);return;}
+        try{await writeDec({[`${d.id}:${fu.fi}`]:{v:'no',sig:e.sig,at:Date.now(),as:fu.x.proxy?fu.st.key:undefined}});await patchDoc(d.id,{notes:{...(d.notes||{}),[fu.fi]:{note:nt,sig:e.sig}}});
+          mailAfterDecide(d,{...e,done:e.done.slice(0,fu.fi)},'no',false,nt);if(S.fuNote)delete S.fuNote[d.id];notice('반려했어요.');setTimeout(()=>notice(''),2500);}catch(er){writeErr(er,rm);}},'btn bad')]));}}
   if(d.kind==='in')side.append(inActions(d));
   if(d.kind==='sms'&&e.status==='approved'&&(isAuthor||S.isAdmin)){const ri=h('textarea',{id:'smsRes',rows:2,placeholder:'예: 11.5 14:00 발송 완료 (1,250건)'},d.result||''),rm=h('div',{class:'msg'});
     side.append(h('section',{class:'panel acts'},h('h2',{style:'margin:0'},'처리결과'),ri,rm,h('button',{class:'btn ghost',type:'button',onclick:async()=>{try{await patchDoc(d.id,{result:ri.value.trim()});rm.textContent='저장했어요.';rm.className='msg good';}catch(er){writeErr(er,rm);}}},'저장')));}
   // 기안자 행동
   if(isAuthor&&!d.imported&&d.kind!=='in'){const box=h('section',{class:'panel acts'},h('h2',{style:'margin:0'},'기안자'));
-    if(e.status==='pending')box.append(armBtn('wd'+d.id,'회수하기','정말 회수할까요?',async()=>{try{await writeDec({[d.id+':s']:{v:'withdraw',sig:e.sig,at:Date.now()}});}catch(er){writeErr(er);}}));
+    if(e.status==='pending'&&!upperActed(e))box.append(armBtn('wd'+d.id,'회수하기','정말 회수할까요?',async()=>{try{await writeDec({[d.id+':s']:{v:'withdraw',sig:e.sig,at:Date.now()}});}catch(er){writeErr(er);}}));
+    else if(e.status==='pending')box.append(h('p',{class:'small muted',style:'margin:0'},'상급자가 이미 결재해서 회수할 수 없어요. 고칠 일이 있으면 결재자에게 반려를 요청해 주세요.'));
     if(['draft','rejected','withdrawn'].includes(e.status))box.append(h('button',{class:'btn',type:'button',onclick:()=>go('new',{edit:{d:clone(d)}})},e.status==='draft'?'이어서 쓰기':'고쳐서 다시 올리기'));
     if(e.status==='draft'||e.status==='withdrawn')box.append(armBtn('del'+d.id,'삭제','정말 삭제할까요?',async()=>{try{await patchDoc(d.id,{deleted:true});go('mine');}catch(er){writeErr(er);}}));
     if(e.status==='approved'&&d.kind!=='out')box.append(h('button',{class:'btn ghost',type:'button',onclick:()=>{const nd=clone(d);nd.id=uid36();delete nd.no;delete nd.sig;delete nd.log;delete nd.round;nd.steps=[];nd.files=[];nd.draftDate=TODAY();nd.createdAt=Date.now();nd.title=d.title+' (복사)';go('new',{edit:{d:nd}});}},'복사해서 새로 쓰기'));
@@ -1879,7 +1891,7 @@ async function ensureNumbers(){
 function inActions(d){const k=myKey(),box=h('section',{class:'panel acts'},h('h2',{style:'margin:0'},'처리'));const m=h('div',{class:'msg'});
   const e=ev(d),isAu=d.authorUid===S.me,ok=e.status==='recv'||e.status==='done';
   if(!ok&&d.sig){box.append(h('p',{class:'small muted',style:'margin:0'},e.status==='pending'?'결재가 끝나면 담당자가 처리할 수 있어요. 담당자 배정은 미리 해 둘 수 있어요.':e.status==='rejected'?'반려됐어요. 사유를 확인하고 고쳐서 다시 올려 주세요.':'회수된 문서예요. 내용·첨부를 고쳐서 다시 올릴 수 있어요.'));
-    if(isAu&&e.status==='pending')box.append(armBtn('wdi'+d.id,'회수하기','정말 회수할까요?',async()=>{try{await writeDec({[d.id+':s']:{v:'withdraw',sig:e.sig,at:Date.now()}});}catch(er){writeErr(er,m);}}));
+    if(isAu&&e.status==='pending'&&!upperActed(e))box.append(armBtn('wdi'+d.id,'회수하기','정말 회수할까요?',async()=>{try{await writeDec({[d.id+':s']:{v:'withdraw',sig:e.sig,at:Date.now()}});}catch(er){writeErr(er,m);}}));
     if(isAu&&(e.status==='rejected'||e.status==='withdrawn'))box.append(h('button',{class:'btn',type:'button',onclick:()=>{S.inEdit=d.id;S.inDirty=false;go('in');}},'고쳐서 다시 올리기'));
     if(isAu&&(e.status==='rejected'||e.status==='withdrawn'))box.append(h('button',{class:'btn ghost',type:'button',onclick:async()=>{try{const nd={...clone(d),round:(Number(d.round)||0)+1};{const rj=e.done.find(x=>x.v==='no')||{};nd.log=[...(d.log||[]),{at:Date.now(),st:e.status,note:rj.note||'',by:rj.by||null,rjAt:rj.at||null}];}nd.steps=computeSteps(nd)||[];nd.chainBase=baseKey(nd);nd.sig=sigOf(nd);await writeDoc(nd);await writeDec({[nd.id+':s']:{v:'submit',sig:nd.sig,at:Date.now()}});}catch(er){writeErr(er,m);}}},'다시 올리기'));}
   let asgVal=d.assignee||null;const asg=teamPersonPicker('inAsg',d.assignee,k=>asgVal=k,{empty:'담당자 선택'});
@@ -2752,8 +2764,16 @@ function mailKeys(keys,subject,d,extra){if(!window.__sendMail||C().mailOff)retur
 const lastReject=d=>[...(d.log||[])].reverse().find(l=>l.st==='rejected')||null;
 const rejectText=l=>`${l.rjAt?dot(ymd(new Date(l.rjAt)))+' ':''}${l.by?nameK(l.by)+' ':''}반려${l.note?' — 사유: '+l.note:''}`;
 function mailStep(d,i,label){const s=(d.steps||[])[i];const rj=lastReject(d);if(s)mailKeys([s.key],rj?(label||'결재 요청')+' (재신청)':(label||'결재 요청'),d,rj?'재신청 문서예요. 이전 '+rejectText(rj):'');}
+// 상급자가 한 명이라도 결재(또는 반려)했으면 회수할 수 없다 (처리 담당 확인 단계는 빼고 셈)
+const upperActed=e=>(e.done||[]).some((x,i)=>x&&!((e.steps||[])[i]||{}).dam);
+// 지금 반려 상태라면 누가·언제·왜 반려했는지
+function rejectOf(e){const i=(e.done||[]).findIndex(x=>x&&x.v==='no');if(i<0)return null;const x=e.done[i];return {by:x.by,at:x.at,note:x.note||'',i};}
+// 전결권자(마지막 결재자)가 결재를 마친 뒤 반려로 바꿀 수 있는지: 결재 완료 또는 뒤 협조 단계만 남은 경우
+function finalUndo(d,e,k){if(!k||d.imported)return null;const st=e.steps||[];let fi=-1;st.forEach((s,i)=>{if(!s.coop)fi=i;});if(fi<0)return null;const x=e.done[fi];
+  if(!x||x.v!=='ok'||x.by!==k)return null;if(!(e.status==='approved'||(e.status==='pending'&&e.idx>fi)))return null;return {fi,x,st:st[fi]};}
 function mailAfterDecide(d,e,v,hu,note){
-  if(v==='no')return mailKeys([d.author,d.proxyBy],'반려',d,note?`반려 사유: ${note}`:'');
+  if(v==='no'){const prev=(e.done||[]).filter(x=>x&&x.v==='ok').map(x=>x.by).filter(k=>k&&k!==myKey()&&k!==d.author);if(prev.length)mailKeys(prev,'반려 알림 (내가 결재한 문서)',d,note?`상급자가 반려했어요. 반려 사유: ${note}`:'상급자가 반려했어요.');
+    return mailKeys([d.author,d.proxyBy],'반려',d,note?`반려 사유: ${note}`:'');}
   if(e.hugyeol)return mailKeys([d.author],'후결 완료',d);
   const steps=e.steps||[];
   if(hu)return mailKeys([steps[steps.length-1]?.key],'후결 요청 (먼저 시행됨)',d),mailKeys([d.author],'긴급 시행 (후결 대기)',d);
